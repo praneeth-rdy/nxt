@@ -15,6 +15,7 @@ export function TaskRow({
   showDay = true,
   hideList,
   mode = 'today',
+  index = 0,
 }: {
   task: Task
   handle?: ReactNode
@@ -22,6 +23,8 @@ export function TaskRow({
   hideList?: boolean
   /** 'later' rows offer "now" instead of "later". */
   mode?: 'today' | 'later'
+  /** Position in its list, for a short entrance stagger. */
+  index?: number
 }) {
   const edit = useUI((s) => s.edit)
   const askLater = useUI((s) => s.askLater)
@@ -31,7 +34,7 @@ export function TaskRow({
     <div
       className={cn(
         'group relative flex min-h-16 items-center gap-3 rounded-row bg-surface py-2.5 pr-2 pl-4',
-        'ring-1 ring-line transition-shadow hover:ring-line-strong',
+        'ring-1 ring-line transition-[box-shadow,transform] duration-200 ease-swipe hover:-translate-y-px hover:ring-line-strong',
       )}
       onClick={() => !dragged.current && edit(task.id)}
     >
@@ -85,7 +88,7 @@ export function TaskRow({
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, height: 0, marginTop: 0, marginBottom: 0, transition: { duration: 0.26, ease: [0.2, 0.8, 0.3, 1] } }}
-      transition={{ duration: 0.32, ease: [0.3, 1.3, 0.6, 1] }}
+      transition={{ duration: 0.32, delay: Math.min(index, 8) * 0.035, ease: [0.3, 1.3, 0.6, 1] }}
     >
       {task.done ? (
         row

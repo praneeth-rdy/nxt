@@ -46,7 +46,7 @@ export function LaterMenu() {
             key={o.key}
             autoFocus={i === 0}
             onClick={() => pick(o.key)}
-            className="group flex h-14 items-center gap-3 rounded-row px-4 text-left transition-colors hover:bg-lilac hover:text-ink focus-visible:bg-lilac focus-visible:text-ink"
+            className="group flex h-14 items-center gap-3 rounded-row px-4 text-left transition-colors outline-none hover:bg-lilac hover:text-ink focus-visible:bg-lilac focus-visible:text-ink"
           >
             <BrandIcon name={o.key === 'someday' ? 'lists' : o.key === 'tonight' ? 'later' : 'calendar'} className="size-5" />
             <span className="flex-1 font-semibold">{o.label}</span>

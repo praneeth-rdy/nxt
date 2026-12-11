@@ -5,6 +5,7 @@ import { BrandIcon } from '@/components/brand/BrandIcon'
 import { CheckPop } from '@/components/brand/CheckPop'
 import { ChevronMorph } from '@/components/brand/ChevronMorph'
 import { CroppedChevron } from '@/components/brand/Logo'
+import { AnimatedNumber } from '@/components/AnimatedNumber'
 import { Button } from '@/components/ui/Button'
 import { Kbd } from '@/components/ui/Kbd'
 import { doneTask } from '@/lib/actions'
@@ -87,7 +88,7 @@ function Progress({ done, total }: { done: number; total: number }) {
   return (
     <div className="flex items-center gap-2.5">
       <span className="text-right font-mono text-xs leading-tight text-muted">
-        <span className="text-fg">{done}</span>/{total}
+        <AnimatedNumber value={done} className="text-fg" />/{total}
         <br />
         done
       </span>
@@ -146,6 +147,19 @@ function NextCard({ task, onDone }: { task: Task; onDone: () => void }) {
     else if (info.offset.x < -THRESHOLD || info.velocity.x < -700) later()
     else animate(x, 0, { duration: 0.32, ease: SPRING })
   }
+
+  // Once per session, if nothing happens for a moment, nudge the card to hint that it swipes.
+  useEffect(() => {
+    if (sessionStorage.getItem('nxt:hinted')) return
+    const t = setTimeout(async () => {
+      if (busy.current || x.get() !== 0 || !present) return
+      sessionStorage.setItem('nxt:hinted', '1')
+      await animate(x, 36, { duration: 0.26, ease: SWIPE })
+      await animate(x, -20, { duration: 0.24, ease: SWIPE })
+      await animate(x, 0, { duration: 0.32, ease: SPRING })
+    }, 2600)
+    return () => clearTimeout(t)
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Keyboard: → / D done, ← / L later, E edit
   useEffect(() => {

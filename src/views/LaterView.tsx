@@ -32,9 +32,9 @@ export function LaterView() {
               </h2>
               <ul className="grid gap-2">
                 <AnimatePresence initial={false}>
-                  {g.tasks.map((t) => (
+                  {g.tasks.map((t, i) => (
                     <li key={t.id}>
-                      <TaskRow task={t} mode="later" showDay={g.key !== 'tomorrow'} />
+                      <TaskRow task={t} index={i} mode="later" showDay={g.key !== 'tomorrow'} />
                     </li>
                   ))}
                 </AnimatePresence>

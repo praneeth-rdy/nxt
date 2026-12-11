@@ -2,6 +2,7 @@ import * as Dialog from '@radix-ui/react-dialog'
 import { AnimatePresence, motion } from 'motion/react'
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/cn'
+import { usingKeyboard } from '@/lib/inputModality'
 
 const SPRING = [0.3, 1.3, 0.6, 1] as const
 
@@ -42,7 +43,14 @@ export function Sheet({
                 transition={{ duration: 0.16 }}
               />
             </Dialog.Overlay>
-            <Dialog.Content asChild forceMount aria-describedby={description ? undefined : undefined}>
+            <Dialog.Content
+              asChild
+              forceMount
+              onCloseAutoFocus={(e) => {
+                // Hand focus back to the opener only for keyboard users; after a click it would just leave a stray ring.
+                if (!usingKeyboard()) e.preventDefault()
+              }}
+            >
               <motion.div
                 className={cn(
                   'fixed z-50 flex max-h-[92dvh] flex-col overflow-hidden bg-surface text-fg outline-none',

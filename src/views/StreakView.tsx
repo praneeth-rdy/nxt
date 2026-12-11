@@ -2,6 +2,7 @@ import { format } from 'date-fns'
 import { motion } from 'motion/react'
 import { BrandIcon } from '@/components/brand/BrandIcon'
 import { CroppedChevron } from '@/components/brand/Logo'
+import { AnimatedNumber } from '@/components/AnimatedNumber'
 import { PageHeader } from '@/components/PageHeader'
 import { copy } from '@/lib/copy'
 import { addDayKey, fromDayKey, relativeDayLabel, todayKey, weekDays } from '@/lib/dates'
@@ -45,7 +46,7 @@ export function StreakView() {
           transition={{ duration: 0.24, ease: [0.3, 1.6, 0.6, 1] }}
           className="relative mt-6 origin-left font-display text-[96px] leading-none font-extrabold tracking-brand md:text-[128px]"
         >
-          {current}
+          <AnimatedNumber value={current} from={0} />
         </motion.p>
         <p className="relative mt-2 font-display text-xl font-bold tracking-brand">{current > 2 ? `W. ${copy.streakLine(current)}` : copy.streakLine(current)}</p>
         <div className="relative mt-6 flex gap-6 font-mono text-sm">

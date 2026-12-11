@@ -6,6 +6,7 @@ import { Sheet } from '@/components/ui/Sheet'
 import { Kbd } from '@/components/ui/Kbd'
 import { Lockup } from '@/components/brand/Logo'
 import { cn } from '@/lib/cn'
+import { setTheme } from '@/lib/theme'
 import { exportSnapshot, parseSnapshot, useData } from '@/store/data'
 import { useSettings, type ThemePref } from '@/store/settings'
 
@@ -50,7 +51,7 @@ export function SettingsView() {
                 key={t}
                 role="radio"
                 aria-checked={s.theme === t}
-                onClick={() => s.set({ theme: t })}
+                onClick={(e) => setTheme(t, { x: e.clientX, y: e.clientY })}
                 className={cn('h-9 rounded-full px-3.5 text-sm font-medium capitalize transition-colors', s.theme === t ? 'bg-surface text-fg shadow-sm ring-1 ring-line' : 'text-muted')}
               >
                 {t}

@@ -35,10 +35,20 @@ createRoot(document.getElementById('root')!).render(
   </StrictMode>,
 )
 
-// Fade out the inline splash once the app has painted.
+// Let the splash animation finish (the logo build lands at ~1.4s, the intro at ~0.5s), then fade it out.
+declare global {
+  interface Window {
+    __splashStart?: number
+  }
+}
 requestAnimationFrame(() => {
   const splash = document.getElementById('splash')
   if (!splash) return
-  splash.classList.add('out')
-  setTimeout(() => splash.remove(), 220)
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
+  const minimum = reduced ? 0 : document.documentElement.dataset.splash === 'build' ? 1500 : 560
+  const elapsed = performance.now() - (window.__splashStart ?? 0)
+  setTimeout(() => {
+    splash.classList.add('out')
+    setTimeout(() => splash.remove(), 260)
+  }, Math.max(0, minimum - elapsed))
 })

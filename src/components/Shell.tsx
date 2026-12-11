@@ -1,5 +1,5 @@
 import { AnimatePresence, motion } from 'motion/react'
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router'
+import { NavLink, Outlet, useLocation, useNavigate, useNavigation } from 'react-router'
 import { BrandIcon, type BrandIconName } from '@/components/brand/BrandIcon'
 import { Lockup } from '@/components/brand/Logo'
 import { StreakBadge } from '@/components/StreakBadge'
@@ -18,6 +18,8 @@ export function Shell() {
   const addList = useData((s) => s.addList)
   const openQuickAdd = useUI((s) => s.openQuickAdd)
   const setCommandOpen = useUI((s) => s.setCommandOpen)
+  const quickAddOpen = useUI((s) => s.quickAdd.open)
+  const navigation = useNavigation()
   const location = useLocation()
   const navigate = useNavigate()
 
@@ -103,6 +105,19 @@ export function Shell() {
           </div>
         </header>
 
+        {/* route loading bar (lazy screens) */}
+        <AnimatePresence>
+          {navigation.state === 'loading' && (
+            <motion.div
+              className="fixed inset-x-0 top-0 z-40 h-1 origin-left bg-tangerine md:left-64"
+              initial={{ scaleX: 0 }}
+              animate={{ scaleX: 0.8, transition: { duration: 1.2, ease: [0.2, 0.8, 0.3, 1] } }}
+              exit={{ scaleX: 1, opacity: 0, transition: { duration: 0.2 } }}
+              aria-hidden="true"
+            />
+          )}
+        </AnimatePresence>
+
         <main className="min-h-0 flex-1 overflow-y-auto pb-32 md:pb-10">
           <AnimatePresence mode="wait" initial={false}>
             <motion.div
@@ -121,13 +136,27 @@ export function Shell() {
         {/* quick add FAB */}
         <motion.button
           onClick={() => openQuickAdd(listDefaults)}
+          initial={{ scale: 0, rotate: -90 }}
+          animate={{ scale: 1, rotate: 0 }}
+          whileHover={{ scale: 1.06, rotate: 4 }}
           whileTap={{ scale: 0.9 }}
+          transition={{ duration: 0.32, ease: [0.3, 1.3, 0.6, 1] }}
           className="fixed right-5 bottom-[calc(env(safe-area-inset-bottom)+88px)] z-30 grid size-16 place-items-center rounded-[22px] bg-tangerine text-ink md:right-8 md:bottom-8"
           aria-label="Add a task (N)"
         >
-          <svg viewBox="0 0 24 24" className="size-7" fill="none" stroke="currentColor" strokeWidth="2.75" strokeLinecap="round" aria-hidden="true">
+          <motion.svg
+            viewBox="0 0 24 24"
+            className="size-7"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.75"
+            strokeLinecap="round"
+            aria-hidden="true"
+            animate={{ rotate: quickAddOpen ? 45 : 0 }}
+            transition={{ duration: 0.24, ease: [0.3, 1.6, 0.6, 1] }}
+          >
             <path d="M12 5v14M5 12h14" />
-          </svg>
+          </motion.svg>
           <span className="absolute -top-2 -left-2 hidden md:block">
             <Kbd className="bg-bg">N</Kbd>
           </span>

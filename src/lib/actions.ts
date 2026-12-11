@@ -3,14 +3,21 @@
 import { toast } from 'sonner'
 import { useData, type LaterOption } from '@/store/data'
 import { nextQueue } from '@/store/selectors'
+import { useUI } from '@/store/ui'
 import { copy } from './copy'
 import { tapHaptic } from './haptics'
 
 export function doneTask(id: string) {
+  const wasQueued = nextQueue(useData.getState().tasks).some((t) => t.id === id)
   const prev = useData.getState().completeTask(id)
   if (!prev || prev.done) return
   tapHaptic()
   const next = nextQueue(useData.getState().tasks)[0]
+  // Finishing the last thing on today's queue gets the full-screen moment.
+  if (wasQueued && !next) {
+    tapHaptic([10, 60, 18])
+    useUI.getState().celebrate()
+  }
   toast(copy.doneToast(next?.title.toLowerCase()), {
     id: `done-${id}`,
     action: { label: 'undo', onClick: () => useData.getState().uncompleteTask(id) },

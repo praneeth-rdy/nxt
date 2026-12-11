@@ -4,6 +4,7 @@ import { BrandIcon, type BrandIconName } from '@/components/brand/BrandIcon'
 import { Kbd } from '@/components/ui/Kbd'
 import { Sheet } from '@/components/ui/Sheet'
 import { useData } from '@/store/data'
+import { setTheme } from '@/lib/theme'
 import { useSettings } from '@/store/settings'
 import { useUI } from '@/store/ui'
 
@@ -20,7 +21,6 @@ export function CommandBar() {
   const lists = useData((s) => s.lists)
   const addList = useData((s) => s.addList)
   const theme = useSettings((s) => s.theme)
-  const setSettings = useSettings((s) => s.set)
   const navigate = useNavigate()
 
   const run = (fn: () => void) => {
@@ -64,7 +64,7 @@ export function CommandBar() {
             >
               <BrandIcon name="lists" /> new list
             </Command.Item>
-            <Command.Item className={item} onSelect={() => run(() => setSettings({ theme: theme === 'dark' ? 'light' : 'dark' }))}>
+            <Command.Item className={item} onSelect={() => run(() => setTheme(theme === 'dark' ? 'light' : 'dark'))}>
               <BrandIcon name="widget" /> switch to {theme === 'dark' ? 'light' : 'dark'} theme
             </Command.Item>
           </Command.Group>

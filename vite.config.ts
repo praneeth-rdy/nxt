@@ -3,7 +3,8 @@ import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import svgr from 'vite-plugin-svgr'
 import { VitePWA } from 'vite-plugin-pwa'
-import { copyFileSync } from 'node:fs'
+import { copyFileSync, readFileSync } from 'node:fs'
+import { themeableBrandSvg } from './src/lib/brandSvg'
 import { resolve } from 'node:path'
 import type { Plugin } from 'vite'
 
@@ -15,6 +16,17 @@ const SITE_URL = (process.env.SITE_URL ?? 'https://praneeth-rdy.com').replace(/\
 const siteUrl = (): Plugin => ({
   name: 'site-url',
   transformIndexHtml: (html) => html.replaceAll('%SITE_URL%', SITE_URL),
+})
+
+// Inlines the brand's logo animations into index.html so the splash plays before any JS loads.
+// The full logo build plays on the first load of a session; later loads get the short icon intro.
+const brandSplash = (): Plugin => ({
+  name: 'brand-splash',
+  transformIndexHtml(html) {
+    const read = (f: string) => readFileSync(resolve(import.meta.dirname, 'brand/animation', f), 'utf8')
+    const markup = themeableBrandSvg(read('nxt-logo-build.svg'), 'build') + themeableBrandSvg(read('nxt-logo-intro.svg'), 'intro')
+    return html.replace('<!--nxt:splash-->', markup)
+  },
 })
 
 // GitHub Pages has no rewrites: it serves 404.html for unknown paths, so ship the app shell
@@ -47,6 +59,7 @@ export default defineConfig({
     tailwindcss(),
     svgr(),
     siteUrl(),
+    brandSplash(),
     pagesSpaFallback(),
     VitePWA({
       registerType: 'autoUpdate',

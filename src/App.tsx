@@ -2,11 +2,13 @@ import { AnimatePresence, MotionConfig } from 'motion/react'
 import { useEffect } from 'react'
 import { useNavigate } from 'react-router'
 import { Toaster } from 'sonner'
+import { Celebration } from '@/components/Celebration'
 import { CommandBar } from '@/components/CommandBar'
 import { LaterMenu } from '@/components/LaterMenu'
 import { QuickAdd } from '@/components/QuickAdd'
 import { Shell } from '@/components/Shell'
 import { TaskSheet } from '@/components/task/TaskSheet'
+import { resolvesDark } from '@/lib/theme'
 import { useSettings } from '@/store/settings'
 import { useUI } from '@/store/ui'
 import { Onboarding } from '@/views/Onboarding'
@@ -16,10 +18,7 @@ function useTheme() {
   const reduceMotion = useSettings((s) => s.reduceMotion)
   useEffect(() => {
     const mq = matchMedia('(prefers-color-scheme: dark)')
-    const apply = () => {
-      const dark = theme === 'dark' || (theme === 'system' && mq.matches)
-      document.documentElement.classList.toggle('dark', dark)
-    }
+    const apply = () => document.documentElement.classList.toggle('dark', resolvesDark(theme))
     apply()
     mq.addEventListener('change', apply)
     return () => mq.removeEventListener('change', apply)
@@ -70,6 +69,7 @@ export function App() {
       <TaskSheet />
       <LaterMenu />
       <CommandBar />
+      <Celebration />
       <AnimatePresence>{!onboarded && <Onboarding />}</AnimatePresence>
       <Toaster
         position="bottom-center"

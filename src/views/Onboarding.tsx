@@ -1,9 +1,9 @@
-import logoBuild from '@brand/animation/nxt-logo-build.svg?url'
 import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { BrandIcon } from '@/components/brand/BrandIcon'
 import { ChevronMorph } from '@/components/brand/ChevronMorph'
 import { CroppedChevron } from '@/components/brand/Logo'
+import { LogoBuild } from '@/components/brand/LogoBuild'
 import { Button } from '@/components/ui/Button'
 import { cn } from '@/lib/cn'
 import { useData } from '@/store/data'
@@ -28,6 +28,22 @@ export function Onboarding() {
     set({ onboarded: true })
   }
   const s = steps[step]
+
+  // Enter or → moves forward, ← goes back. No auto-focused button, so no stray focus ring.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      // Ignore keys once onboarding is finishing (it's still mounted while it animates out) and keys typed into fields.
+      if (useSettings.getState().onboarded) return
+      if ((e.target as HTMLElement).closest('button, input, textarea, [contenteditable]')) return
+      if (e.key === 'Enter' || e.key === 'ArrowRight') {
+        e.preventDefault()
+        if (step < steps.length - 1) setStep(step + 1)
+        else finish(true)
+      } else if (e.key === 'ArrowLeft' && step > 0) setStep(step - 1)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  })
 
   return (
     <motion.div
@@ -63,7 +79,7 @@ export function Onboarding() {
         >
           {step === 0 && (
             <>
-              <img src={logoBuild} alt="" className="-ml-6 w-64 md:w-80" />
+              <LogoBuild className="-ml-6 w-64 md:w-80" />
               <h1 className="mt-4 font-display text-5xl leading-[0.95] font-extrabold tracking-brand md:text-7xl">
                 just the
                 <br />
@@ -107,16 +123,17 @@ export function Onboarding() {
 
       <div className="relative mx-auto flex w-full max-w-xl gap-2 px-6 pb-[max(env(safe-area-inset-bottom),24px)]">
         {step < steps.length - 1 ? (
-          <Button size="lg" className={cn('flex-1 justify-center', step === 0 ? 'bg-tangerine text-ink' : 'bg-ink text-oat hover:bg-ink')} onClick={() => setStep(step + 1)} autoFocus>
-            {step === 0 ? 'let’s go' : 'next'} <BrandIcon name="next" className={cn('size-5', step === 0 ? '' : '[&_path]:stroke-oat')} />
+          <Button size="lg" variant={step === 0 ? 'primary' : 'ink'} className="group flex-1 justify-center" onClick={() => setStep(step + 1)}>
+            {step === 0 ? 'let’s go' : 'next'}
+            <BrandIcon name="next" className={cn('size-5 transition-transform duration-200 ease-swipe group-hover:translate-x-1', step > 0 && '[&_path]:stroke-oat')} />
           </Button>
         ) : (
           <>
-            <Button size="lg" className="flex-1 justify-center bg-ink text-oat hover:bg-ink" onClick={() => finish(true)} autoFocus>
+            <Button size="lg" variant="ink" className="flex-1 justify-center" onClick={() => finish(true)}>
               {hasTasks ? 'back to it' : 'start with examples'}
             </Button>
             {!hasTasks && (
-              <Button size="lg" variant="outline" className="border-ink/30 text-ink hover:bg-ink/5" onClick={() => finish(false)}>
+              <Button size="lg" variant="outline" className="border-ink/30 text-ink hover:bg-ink/10 focus-visible:outline-ink" onClick={() => finish(false)}>
                 start empty
               </Button>
             )}

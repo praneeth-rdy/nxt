@@ -7,12 +7,16 @@ interface UIState {
   /** Task waiting for a "later" choice. onCancel runs if the menu closes without one. */
   later: { id: string; onCancel?: () => void } | null
   commandOpen: boolean
+  /** Non-zero while the "all cleared" moment is showing. */
+  celebration: number
   openQuickAdd: (defaults?: Partial<NewTask>) => void
   closeQuickAdd: () => void
   edit: (id: string | null) => void
   askLater: (id: string, onCancel?: () => void) => void
   closeLater: (cancelled: boolean) => void
   setCommandOpen: (open: boolean) => void
+  celebrate: () => void
+  endCelebration: () => void
 }
 
 export const useUI = create<UIState>()((set, get) => ({
@@ -20,6 +24,7 @@ export const useUI = create<UIState>()((set, get) => ({
   editingId: null,
   later: null,
   commandOpen: false,
+  celebration: 0,
   openQuickAdd: (defaults) => set({ quickAdd: { open: true, defaults } }),
   closeQuickAdd: () => set({ quickAdd: { open: false } }),
   edit: (id) => set({ editingId: id }),
@@ -30,4 +35,6 @@ export const useUI = create<UIState>()((set, get) => ({
     if (cancelled) l?.onCancel?.()
   },
   setCommandOpen: (commandOpen) => set({ commandOpen }),
+  celebrate: () => set({ celebration: Date.now() }),
+  endCelebration: () => set({ celebration: 0 }),
 }))

@@ -113,23 +113,31 @@ export function QuickAdd() {
         </div>
 
         <div className="flex min-h-11 flex-wrap items-center gap-1.5 px-1 pt-3">
-          <Chip tone={parsed.someday ? 'later' : 'accent'}>
-            <BrandIcon name={parsed.someday ? 'later' : 'calendar'} className="size-3.5" />
-            {dayLabel}
-            {parsed.time && <span className="font-mono">· {formatTime(parsed.time)}</span>}
-          </Chip>
-          {(parsed.listName || defaultList) && (
-            <Chip>
-              #{parsed.listName ?? defaultList!.name}
-              {parsed.listName && !existingList && <span className="text-accent">· new list</span>}
-            </Chip>
-          )}
-          {parsed.priority > 0 && (
-            <Chip tone="accent">
-              <BrandIcon name="priority" className="size-3.5" />
-              {parsed.priority === 2 ? 'top priority' : 'important'}
-            </Chip>
-          )}
+          <AnimatePresence mode="popLayout" initial={false}>
+            <Pop key={`d-${dayLabel}-${parsed.time ?? ''}`}>
+              <Chip tone={parsed.someday ? 'later' : 'accent'}>
+                <BrandIcon name={parsed.someday ? 'later' : 'calendar'} className="size-3.5" />
+                {dayLabel}
+                {parsed.time && <span className="font-mono">· {formatTime(parsed.time)}</span>}
+              </Chip>
+            </Pop>
+            {(parsed.listName || defaultList) && (
+              <Pop key={`l-${parsed.listName ?? defaultList!.name}`}>
+                <Chip>
+                  #{parsed.listName ?? defaultList!.name}
+                  {parsed.listName && !existingList && <span className="text-accent">· new list</span>}
+                </Chip>
+              </Pop>
+            )}
+            {parsed.priority > 0 && (
+              <Pop key={`p-${parsed.priority}`}>
+                <Chip tone="accent">
+                  <BrandIcon name="priority" className="size-3.5" />
+                  {parsed.priority === 2 ? 'top priority' : 'important'}
+                </Chip>
+              </Pop>
+            )}
+          </AnimatePresence>
           <span className="ml-auto hidden items-center gap-1.5 text-xs text-muted md:flex">
             <Kbd>↵</Kbd> add <Kbd>esc</Kbd> close
           </span>
@@ -162,3 +170,17 @@ export function QuickAdd() {
     </Sheet>
   )
 }
+
+const Pop = ({ children, ref }: { children: React.ReactNode; ref?: React.Ref<HTMLSpanElement> }) => (
+  <motion.span
+    ref={ref}
+    layout
+    className="inline-flex"
+    initial={{ scale: 0.6, opacity: 0 }}
+    animate={{ scale: 1, opacity: 1 }}
+    exit={{ scale: 0.6, opacity: 0, transition: { duration: 0.1 } }}
+    transition={{ duration: 0.24, ease: [0.3, 1.6, 0.6, 1] }}
+  >
+    {children}
+  </motion.span>
+)

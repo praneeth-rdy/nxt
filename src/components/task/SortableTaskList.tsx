@@ -27,8 +27,8 @@ export function SortableTaskList({ tasks, showDay, hideList }: { tasks: Task[]; 
       <SortableContext items={ids} strategy={verticalListSortingStrategy}>
         <ul className="grid gap-2">
           <AnimatePresence initial={false}>
-            {tasks.map((t) => (
-              <SortableItem key={t.id} task={t} showDay={showDay} hideList={hideList} />
+            {tasks.map((t, i) => (
+              <SortableItem key={t.id} index={i} task={t} showDay={showDay} hideList={hideList} />
             ))}
           </AnimatePresence>
         </ul>
@@ -37,7 +37,7 @@ export function SortableTaskList({ tasks, showDay, hideList }: { tasks: Task[]; 
   )
 }
 
-function SortableItem({ task, showDay, hideList }: { task: Task; showDay?: boolean; hideList?: boolean }) {
+function SortableItem({ task, showDay, hideList, index }: { task: Task; showDay?: boolean; hideList?: boolean; index: number }) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: task.id })
   return (
     <li
@@ -47,6 +47,7 @@ function SortableItem({ task, showDay, hideList }: { task: Task; showDay?: boole
     >
       <TaskRow
         task={task}
+        index={index}
         showDay={showDay}
         hideList={hideList}
         handle={

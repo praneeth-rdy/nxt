@@ -14,7 +14,7 @@ export const copy = {
     return 'winding down.'
   },
 
-  doneToast: (nextTitle?: string) => (nextTitle ? `done. next up: ${nextTitle}.` : 'done. that was the last one. W.'),
+  doneToast: (nextTitle?: string) => (nextTitle ? `done. next up: ${nextTitle}.` : 'done. that was the last one.'),
   laterToast: {
     tonight: 'moved to tonight. no stress.',
     tomorrow: 'moved to tomorrow. no stress.',
