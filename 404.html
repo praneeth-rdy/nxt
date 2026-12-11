@@ -26,18 +26,19 @@
         var s = JSON.parse(localStorage.getItem('nxt:settings') || '{}').state || {}
         var t = s.theme || 'system'
         if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark')
-        // Full logo build once per session, the short intro after that. First run skips it: onboarding opens on the logo build.
+        // Full logo build on first run and once per session after that; the short icon intro otherwise.
+        // On first run the onboarding screen then shows the finished lockup, so the build reads as one moment.
         var first = !sessionStorage.getItem('nxt:splash')
         sessionStorage.setItem('nxt:splash', '1')
-        document.documentElement.dataset.splash = first && s.onboarded ? 'build' : 'intro'
+        document.documentElement.dataset.splash = first || !s.onboarded ? 'build' : 'intro'
       } catch (e) {
         document.documentElement.dataset.splash = 'intro'
       }
       window.__splashStart = performance.now()
     </script>
     <style>html{color:#15131a;background:#f3efe8}html.dark{color:#f4f1f7;background:#15131a}#splash{z-index:100;background:inherit;color:inherit;place-items:center;display:grid;position:fixed;inset:0}#splash.out{opacity:0;pointer-events:none;transition:opacity .24s cubic-bezier(.2,.8,.3,1),transform .24s cubic-bezier(.2,.8,.3,1);transform:scale(1.04)}#splash svg{width:min(440px,82vw);height:auto;overflow:visible}#splash svg.intro{width:min(260px,55vw)}html[data-splash=build] #splash .intro,html[data-splash=intro] #splash .build{display:none}</style>
-    <script type="module" crossorigin src="/nxt/assets/index-NpFtYbqs.js"></script>
-    <link rel="stylesheet" crossorigin href="/nxt/assets/index-B-hCUQ78.css">
+    <script type="module" crossorigin src="/nxt/assets/index-DmxmQBl4.js"></script>
+    <link rel="stylesheet" crossorigin href="/nxt/assets/index-Evz6o-Bv.css">
   <link rel="manifest" href="/nxt/manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="/nxt/registerSW.js"></script></head>
   <body>
     <div id="splash" role="status" aria-label="Loading nxt"><svg class="build" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" aria-hidden="true" focusable="false"><style>.ncb{transform-box:fill-box;transform-origin:center;animation:ncin .2s cubic-bezier(.3,1.6,.6,1) both,ncout .18s ease-in both}.ncc{stroke-dasharray:1;animation:ncc .14s ease-out both}.ncl{transform-box:fill-box;transform-origin:50% 100%;animation:ncl .26s cubic-bezier(.3,1.5,.6,1) both}.nct{transform-box:fill-box;transform-origin:center;animation:nct .36s cubic-bezier(.3,1.4,.6,1) 1.02s both}@keyframes ncin{from{transform:scale(0)}}@keyframes ncout{to{transform:scale(0);opacity:0}}@keyframes ncc{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}@keyframes ncl{from{transform:scale(.5);opacity:0}}@keyframes nct{from{transform:scale(0) rotate(-20deg)}}@media(prefers-reduced-motion:reduce){*{animation:none!important}.ncb{opacity:0}}</style>
