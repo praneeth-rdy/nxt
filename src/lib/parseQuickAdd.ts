@@ -1,4 +1,4 @@
-import * as chrono from 'chrono-node'
+import * as chrono from 'chrono-node/en'
 import { dayKey, type DayKey } from './dates'
 import type { Priority } from '@/store/schema'
 

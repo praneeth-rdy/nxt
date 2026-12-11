@@ -10,7 +10,7 @@ import type { Plugin } from 'vite'
 // GitHub Pages serves the app from /<repo>/ — CI sets BASE_PATH from the repo name.
 const BASE = process.env.BASE_PATH ?? '/nxt/'
 // Absolute URL of the deployed site, for Open Graph tags (social previews need absolute image URLs).
-const SITE_URL = (process.env.SITE_URL ?? 'https://praneeth-rdy.github.io').replace(/\/$/, '') + BASE
+const SITE_URL = (process.env.SITE_URL ?? 'https://praneeth-rdy.com').replace(/\/$/, '') + BASE
 
 const siteUrl = (): Plugin => ({
   name: 'site-url',

@@ -78,8 +78,8 @@ export function WeekView() {
       </PageHeader>
 
       <DndContext sensors={sensors} collisionDetection={collision} onDragStart={onDragStart} onDragEnd={onDragEnd} onDragCancel={() => setActiveId(null)}>
-        <div className="flex flex-col gap-4 xl:flex-row">
-          <div ref={scroller} className="no-scrollbar -mx-5 flex snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-2 md:mx-0 md:grid md:grid-cols-7 md:gap-2 md:overflow-visible md:px-0 xl:flex-1">
+        <div className="flex flex-col gap-4 2xl:flex-row">
+          <div ref={scroller} className="no-scrollbar -mx-5 flex scroll-pl-5 snap-x snap-mandatory gap-3 overflow-x-auto px-5 pb-2 md:mx-0 md:grid md:grid-cols-7 md:gap-2 md:overflow-visible md:px-0 2xl:flex-1">
             {days.map((d) => (
               <DayColumn key={d} day={d} tasks={tasksForDay(tasks, d)} isToday={d === today} isPast={d < today} />
             ))}
@@ -158,7 +158,7 @@ function Tray({ tasks }: { tasks: Task[] }) {
     <aside
       ref={setNodeRef}
       className={cn(
-        'rounded-card bg-lilac/35 p-3 ring-1 ring-line transition-colors dark:bg-lilac/10 xl:w-64 xl:shrink-0',
+        'rounded-card bg-lilac/35 p-3 ring-1 ring-line transition-colors dark:bg-lilac/10 2xl:w-72 2xl:shrink-0',
         isOver && 'ring-2 ring-lilac',
       )}
       aria-label="Not scheduled"
@@ -169,7 +169,7 @@ function Tray({ tasks }: { tasks: Task[] }) {
         <span className="ml-auto font-mono text-xs text-muted">{tasks.length}</span>
       </h2>
       <p className="px-1 pb-3 text-xs text-muted">drag onto a day to plan it. drop here to unplan.</p>
-      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 xl:grid-cols-1">
+      <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-1">
         <AnimatePresence initial={false}>
           {tasks.map((t) => (
             <DraggableCard key={t.id} task={t} />
@@ -215,7 +215,7 @@ function MiniCard({ task, overlay }: { task: Task; overlay?: boolean }) {
         className="-m-2.5 size-10 [&>span]:size-5"
       />
       <div className="min-w-0 flex-1">
-        <p className={cn('leading-snug font-medium break-words', task.done && 'text-muted line-through')}>{task.title}</p>
+        <p className={cn('leading-snug font-medium hyphens-auto [overflow-wrap:anywhere]', task.done && 'text-muted line-through')}>{task.title}</p>
         {(task.time || list || task.priority > 0) && (
           <p className="mt-1 flex items-center gap-1.5 text-xs text-muted">
             {task.time && <span className="font-mono">{formatTime(task.time)}</span>}

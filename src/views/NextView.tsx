@@ -1,4 +1,4 @@
-import { animate, AnimatePresence, motion, useMotionValue, useTransform, type PanInfo } from 'motion/react'
+import { animate, AnimatePresence, motion, useIsPresent, useMotionValue, useTransform, type PanInfo } from 'motion/react'
 import { format } from 'date-fns'
 import { useEffect, useRef, useState } from 'react'
 import { BrandIcon } from '@/components/brand/BrandIcon'
@@ -45,10 +45,6 @@ export function NextView() {
       </header>
 
       <div className="relative min-h-[360px] flex-1 md:max-h-[520px]">
-        {/* peek of the card after this one */}
-        {queue[1] && (
-          <div className="absolute inset-x-4 top-3 bottom-[-10px] rounded-card bg-surface ring-1 ring-line" aria-hidden="true" />
-        )}
         <AnimatePresence mode="popLayout" initial={false}>
           {current ? (
             <NextCard key={current.id} task={current} onDone={celebrate} />
@@ -121,6 +117,8 @@ function NextCard({ task, onDone }: { task: Task; onDone: () => void }) {
   const [morph, setMorph] = useState(false)
   const busy = useRef(false)
   const ref = useRef<HTMLDivElement>(null)
+  // While animating out, the old card is still mounted: hide it from assistive tech and input.
+  const present = useIsPresent()
 
   const complete = async (fromSwipe: boolean) => {
     if (busy.current) return
@@ -152,6 +150,7 @@ function NextCard({ task, onDone }: { task: Task; onDone: () => void }) {
   // Keyboard: → / D done, ← / L later, E edit
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (!present) return
       if (e.metaKey || e.ctrlKey || e.altKey) return
       if (document.querySelector('[role="dialog"]')) return
       const el = e.target as HTMLElement
@@ -172,6 +171,8 @@ function NextCard({ task, onDone }: { task: Task; onDone: () => void }) {
   return (
     <motion.div
       ref={ref}
+      aria-hidden={!present || undefined}
+      inert={!present}
       className="absolute inset-0 flex flex-col"
       initial={{ scale: 0.9, y: 28, opacity: 0 }}
       animate={{ scale: 1, y: 0, opacity: 1 }}

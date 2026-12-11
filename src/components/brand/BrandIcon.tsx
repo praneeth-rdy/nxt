@@ -15,7 +15,7 @@ const icons = Object.fromEntries(
 
 // Pure line icons follow the text color. Icons with a state-color fill keep their Ink stroke,
 // because text on Tangerine, Lime and Lilac is always Ink.
-const LINE_ONLY = new Set<BrandIconName>(['calendar', 'lists', 'next', 'reminder', 'settings', 'widget'])
+const LINE_ONLY = new Set<BrandIconName>(['calendar', 'lists', 'next', 'reminder', 'settings', 'today', 'widget'])
 
 export function BrandIcon({ name, className, label }: { name: BrandIconName; className?: string; label?: string }) {
   const Icon = icons[name]
