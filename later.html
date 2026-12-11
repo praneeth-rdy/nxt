@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <link rel="icon" href="/nxt/favicon.ico" sizes="48x48" />
+    <link rel="icon" type="image/svg+xml" href="/nxt/favicon.svg" />
+    <link rel="apple-touch-icon" href="/nxt/apple-touch-icon.png" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#F3EFE8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#15131A" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light dark" />
+    <title>later · nxt</title>
+    <meta name="description" content="Tasks you parked for tonight, tomorrow, the weekend or someday." />
+    <meta name="robots" content="noindex, follow" />
+    <link rel="canonical" href="https://praneeth-rdy.com/nxt/later" />
+    <link rel="sitemap" type="application/xml" href="https://praneeth-rdy.com/nxt/sitemap.xml" />
+    <meta name="application-name" content="nxt" />
+    <meta name="apple-mobile-web-app-title" content="nxt" />
+    <meta name="author" content="praneeth-rdy" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="nxt" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content="later · nxt" />
+    <meta property="og:description" content="Tasks you parked for tonight, tomorrow, the weekend or someday." />
+    <meta property="og:url" content="https://praneeth-rdy.com/nxt/later" />
+    <meta property="og:image" content="https://praneeth-rdy.com/nxt/og.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="nxt: just the next thing." />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="later · nxt" />
+    <meta name="twitter:description" content="Tasks you parked for tonight, tomorrow, the weekend or someday." />
+    <meta name="twitter:image" content="https://praneeth-rdy.com/nxt/og.png" />
+    <meta name="twitter:image:alt" content="nxt: just the next thing." />
+    
+    <script>
+      // apply the saved theme before first paint so dark mode doesn't flash
+      try {
+        var s = JSON.parse(localStorage.getItem('nxt:settings') || '{}').state || {}
+        var t = s.theme || 'system'
+        if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark')
+        // Full logo build on first run and once per session after that; the short icon intro otherwise.
+        // On first run the onboarding screen then shows the finished lockup, so the build reads as one moment.
+        var first = !sessionStorage.getItem('nxt:splash')
+        sessionStorage.setItem('nxt:splash', '1')
+        document.documentElement.dataset.splash = first || !s.onboarded ? 'build' : 'intro'
+      } catch (e) {
+        document.documentElement.dataset.splash = 'intro'
+      }
+      window.__splashStart = performance.now()
+    </script>
+    <style>html{color:#15131a;background:#f3efe8}html.dark{color:#f4f1f7;background:#15131a}#splash{z-index:100;background:inherit;color:inherit;place-items:center;display:grid;position:fixed;inset:0}#splash.out{opacity:0;pointer-events:none;transition:opacity .24s cubic-bezier(.2,.8,.3,1),transform .24s cubic-bezier(.2,.8,.3,1);transform:scale(1.04)}#splash svg{width:min(440px,82vw);height:auto;overflow:visible}#splash svg.intro{width:min(260px,55vw)}html[data-splash=build] #splash .intro,html[data-splash=intro] #splash .build{display:none}.static-landing{max-width:640px;margin:0 auto;padding:72px 24px;font-family:DM Sans,system-ui,sans-serif;line-height:1.55}.static-landing h1{letter-spacing:-.05em;margin:0 0 16px;font:800 44px/1 Unbounded,Arial Black,sans-serif}.static-landing a{color:#d63f0a}html.dark .static-landing a{color:#ff7a45}</style>
+    <noscript><style>#splash{display:none}</style></noscript>
+    <script type="module" crossorigin src="/nxt/assets/index-BdeFf7qg.js"></script>
+    <link rel="stylesheet" crossorigin href="/nxt/assets/index-DQg6voZL.css">
+  <link rel="manifest" href="/nxt/manifest.webmanifest"><script id="vite-plugin-pwa:register-sw" src="/nxt/registerSW.js" defer></script></head>
+  <body>
+    <div id="splash" role="status" aria-label="Loading nxt"><svg class="build" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" aria-hidden="true" focusable="false"><style>.ncb{transform-box:fill-box;transform-origin:center;animation:ncin .2s cubic-bezier(.3,1.6,.6,1) both,ncout .18s ease-in both}.ncc{stroke-dasharray:1;animation:ncc .14s ease-out both}.ncl{transform-box:fill-box;transform-origin:50% 100%;animation:ncl .26s cubic-bezier(.3,1.5,.6,1) both}.nct{transform-box:fill-box;transform-origin:center;animation:nct .36s cubic-bezier(.3,1.4,.6,1) 1.02s both}@keyframes ncin{from{transform:scale(0)}}@keyframes ncout{to{transform:scale(0);opacity:0}}@keyframes ncc{from{stroke-dashoffset:1}to{stroke-dashoffset:0}}@keyframes ncl{from{transform:scale(.5);opacity:0}}@keyframes nct{from{transform:scale(0) rotate(-20deg)}}@media(prefers-reduced-motion:reduce){*{animation:none!important}.ncb{opacity:0}}</style>
+<g class="ncb" style="animation-delay:0.10s,0.46s"><rect x="61.28" y="48.41" width="23.18" height="23.18" rx="6.95" fill="#C8F560"/><path class="ncc" style="animation-delay:0.22s" pathLength="1" d="M67.31 60.46 l3.71 3.94 l7.42 -8.34" fill="none" stroke="#15131A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="translate(58.00 72.20)"><path class="ncl" style="animation-delay:0.50s" d="M1.0643444605708756 -24.394775036284468H10.813739719400097L11.622641509433961 -19.541364296081277Q11.70778906627963 -19.66908563134978 11.792936623125302 -19.796806966618284Q13.453313981615867 -22.43638122883406 15.880019351717463 -23.777455249153363Q18.30672472181906 -25.118529269472663 21.159167876149006 -25.118529269472663Q24.73536526366715 -25.118529269472663 27.20464441219158 -23.713594581519107Q29.673923560716013 -22.30865989356555 31.014997581035317 -19.732946298984032Q32.35607160135462 -17.157232704402514 32.35607160135462 -13.708756652152877V0.0H22.564102564102562V-12.303821964199322Q22.564102564102562 -14.687953555878083 21.308176100628927 -15.965166908563134Q20.052249637155295 -17.242380261248183 17.753265602322205 -17.242380261248183Q16.135462022254472 -17.242380261248183 14.943396226415093 -16.561199806482822Q13.751330430575713 -15.880019351717463 13.112723754233187 -14.645379777455247Q12.474117077890662 -13.410740203193033 12.474117077890662 -11.665215287856796V0.0H2.7247218190614415V-15.794871794871794Z" fill="currentColor"/></g><g class="ncb" style="animation-delay:0.32s,0.68s"><rect x="92.11" y="48.41" width="23.18" height="23.18" rx="6.95" fill="#C8F560"/><path class="ncc" style="animation-delay:0.44s" pathLength="1" d="M98.13 60.46 l3.71 3.94 l7.42 -8.34" fill="none" stroke="#15131A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="translate(90.14 72.20)"><path class="ncl" style="animation-delay:0.72s" d="M-0.5960328979196903 0.0 9.57910014513788 -12.388969521044991 0.042573778422835024 -24.394775036284468H10.77116594097726L15.880019351717463 -18.093855829704886L20.946298984034833 -24.394775036284468H31.632317368166422L21.8829221093372 -12.431543299467826L32.270924044508945 0.0H21.20174165457184L15.709724238026123 -6.726656990807934L10.26028059990324 0.0Z" fill="currentColor"/></g><g class="ncb" style="animation-delay:0.54s,0.90s"><rect x="121.24" y="48.41" width="23.18" height="23.18" rx="6.95" fill="#C8F560"/><path class="ncc" style="animation-delay:0.66s" pathLength="1" d="M127.26 60.46 l3.71 3.94 l7.42 -8.34" fill="none" stroke="#15131A" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></g><g transform="translate(119.65 72.20)"><path class="ncl" style="animation-delay:0.94s" d="M0.25544267053701014 -17.242380261248183V-21.45718432510885L5.108853410740203 -23.671020803096273L9.366231253023706 -30.993710691823896H14.900822447992258V-24.394775036284468H24.777939042089983V-17.242380261248183H14.900822447992258V-11.154329946782775Q14.900822447992258 -8.685050798258345 15.858732462506046 -7.663280116110304Q16.816642477019833 -6.641509433962264 19.626511852926946 -6.641509433962264Q21.372036768263182 -6.641509433962264 22.7343976777939 -6.918238993710691Q24.096758587324622 -7.194968553459119 25.203676826318333 -7.620706337687469V-0.42573778422835024Q23.841315916787615 0.0 21.755200774068697 0.3618771165940977Q19.66908563134978 0.7237542331881954 17.37010159651669 0.7237542331881954Q13.197871311078858 0.7237542331881954 10.494436381228834 -0.5534591194968553Q7.7910014513788095 -1.830672472181906 6.449927431059506 -4.214804063860668Q5.108853410740203 -6.598935655539429 5.108853410740203 -9.83454281567489V-17.242380261248183Z" fill="currentColor"/></g><g class="nct"><g transform="translate(14.00 43.00) scale(0.7727) translate(-2 -2)"><rect x="2" y="2" width="44" height="44" rx="13" fill="#FF5A1F"/><path d="M19.5 14 L30 24 L19.5 34" fill="none" stroke="#15131A" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g></g></svg>
+<svg class="intro" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 120" aria-hidden="true" focusable="false"><style>.n2t{transform-box:fill-box;transform-origin:center;animation:n2t .32s cubic-bezier(.3,1.3,.6,1) both}.n2c{animation:n2c .3s cubic-bezier(.2,.8,.3,1) .22s both}@keyframes n2t{from{transform:scale(.3) rotate(-12deg);opacity:0}}@keyframes n2c{from{transform:translateX(-14px);opacity:0}}@media(prefers-reduced-motion:reduce){*{animation:none!important}}</style><g transform="translate(52 32) scale(1.2727272727272727) translate(-2 -2)"><rect class="n2t" x="2" y="2" width="44" height="44" rx="13" fill="#FF5A1F"/><path class="n2c" d="M19.5 14 L30 24 L19.5 34" fill="none" stroke="#15131A" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/></g></svg>
+</div>
+    <div id="root">
+      <main class="static-landing">
+        <h1>nxt. just the next thing.</h1>
+        <p><strong>nxt is a free to-do and planning app that shows you one task at a time: the next one.</strong> Swipe right when it's done, left to save it for later. No wall of tasks, no guilt.</p>
+        <h2>What you can do</h2>
+        <ul>
+          <li><strong>The Next card.</strong> One task, big and clear. Done or later, with undo.</li>
+          <li><strong>Quick add in plain language.</strong> Type “gym tmrw 7am #health !” and the day, time, list and priority are picked up for you.</li>
+          <li><strong>Today and later.</strong> Reorder your day by dragging. Park tasks for tonight, tomorrow, the weekend or someday.</li>
+          <li><strong>Week planner.</strong> Drag tasks between days to plan the week.</li>
+          <li><strong>Lists and streaks.</strong> Your own lists, and a daily streak that counts the days you finished something.</li>
+          <li><strong>Private and offline.</strong> No account and no backend. Your tasks stay in your browser, and the app works offline.</li>
+        </ul>
+        <p>nxt runs in your browser and needs JavaScript. It's open source under the MIT license: <a href="https://github.com/praneeth-rdy/nxt">github.com/praneeth-rdy/nxt</a>.</p>
+      </main>
+    </div>
+  </body>
+</html>
