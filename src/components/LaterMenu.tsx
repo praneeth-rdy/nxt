@@ -11,7 +11,8 @@ import { useUI } from '@/store/ui'
 const options = (now: Date): { key: LaterOption; label: string; hint: string; hotkey: string }[] => [
   ...(now.getHours() < TONIGHT_HOUR + 3 ? [{ key: 'tonight' as const, label: 'tonight', hint: now.getHours() < TONIGHT_HOUR ? 'after 6pm' : 'in a few hours', hotkey: '1' }] : []),
   { key: 'tomorrow', label: 'tomorrow', hint: format(addDays(now, 1), 'EEE').toLowerCase(), hotkey: '2' },
-  { key: 'weekend', label: 'this weekend', hint: format(now.getDay() === 6 ? addDays(now, 7) : nextSaturday(now), 'EEE d').toLowerCase(), hotkey: '3' },
+  // Skip "weekend" on Fridays, when it would be the same day as "tomorrow".
+  ...(now.getDay() === 5 ? [] : [{ key: 'weekend' as const, label: now.getDay() === 6 || now.getDay() === 0 ? 'next weekend' : 'this weekend', hint: format(now.getDay() === 6 ? addDays(now, 7) : nextSaturday(now), 'EEE d').toLowerCase(), hotkey: '3' }]),
   { key: 'nextweek', label: 'next week', hint: format(addDays(now, 7), 'EEE d').toLowerCase(), hotkey: '4' },
   { key: 'someday', label: 'someday', hint: 'no date', hotkey: '5' },
 ]
