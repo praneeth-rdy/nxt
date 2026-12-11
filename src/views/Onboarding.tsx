@@ -20,6 +20,9 @@ const steps = [
 
 export function Onboarding() {
   const [step, setStep] = useState(0)
+  // If the splash is still up, it's playing the logo build right now: show the finished lockup here
+  // instead of building it a second time. Replaying from settings (no splash) animates it.
+  const [afterSplash] = useState(() => !!document.getElementById('splash'))
   const set = useSettings((s) => s.set)
   const seed = useData((s) => s.seedSamples)
   const hasTasks = useData((s) => s.tasks.length > 0)
@@ -79,7 +82,7 @@ export function Onboarding() {
         >
           {step === 0 && (
             <>
-              <LogoBuild className="-ml-6 w-64 md:w-80" />
+              <LogoBuild still={afterSplash} className="-ml-6 w-64 md:w-80" />
               <h1 className="mt-4 font-display text-5xl leading-[0.95] font-extrabold tracking-brand md:text-7xl">
                 just the
                 <br />

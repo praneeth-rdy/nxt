@@ -26,10 +26,11 @@
         var s = JSON.parse(localStorage.getItem('nxt:settings') || '{}').state || {}
         var t = s.theme || 'system'
         if (t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches)) document.documentElement.classList.add('dark')
-        // Full logo build once per session, the short intro after that. First run skips it: onboarding opens on the logo build.
+        // Full logo build on first run and once per session after that; the short icon intro otherwise.
+        // On first run the onboarding screen then shows the finished lockup, so the build reads as one moment.
         var first = !sessionStorage.getItem('nxt:splash')
         sessionStorage.setItem('nxt:splash', '1')
-        document.documentElement.dataset.splash = first && s.onboarded ? 'build' : 'intro'
+        document.documentElement.dataset.splash = first || !s.onboarded ? 'build' : 'intro'
       } catch (e) {
         document.documentElement.dataset.splash = 'intro'
       }
