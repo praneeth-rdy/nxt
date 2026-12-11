@@ -29,11 +29,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm test
-      - name: Build
-        run: npm run build
-        env:
-          # Pages serves project sites from /<repo>/
-          BASE_PATH: /${{ github.event.repository.name }}/
+      # Served at the root of nxt.praneeth-rdy.com (public/CNAME), so no BASE_PATH
+      - run: npm run build
       - name: Publish dist/ to the build branch
         id: export
         uses: praneeth-rdy/static-build-export-action@main

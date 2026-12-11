@@ -3,7 +3,10 @@ dist
 dev-dist
 *.local
 .DS_Store
-public/
+# public/ is filled by scripts/sync-brand.mjs, except the Pages domain files
+public/*
+!public/CNAME
+!public/robots.txt
 test-results
 playwright-report
 tsconfig.tsbuildinfo

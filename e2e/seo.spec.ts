@@ -10,7 +10,7 @@ test.describe('seo', () => {
     const html = await res.text()
     expect(html).toContain('<title>nxt · just the next thing. a to-do app, one task at a time</title>')
     expect(html).toMatch(/<meta name="robots" content="index, follow/)
-    expect(html).toMatch(/<link rel="canonical" href="https:\/\/[^"]+\/nxt\/"/)
+    expect(html).toContain('<link rel="canonical" href="https://nxt.praneeth-rdy.com/"')
     const ld = JSON.parse(html.match(/<script type="application\/ld\+json">(.*?)<\/script>/)![1])
     expect(ld).toMatchObject({ '@type': 'WebApplication', name: 'nxt', offers: { price: '0' } })
     // content for crawlers that don't run JavaScript
@@ -31,14 +31,19 @@ test.describe('seo', () => {
   test('sitemap lists the home page', async ({ request }) => {
     const res = await request.get('./sitemap.xml')
     expect(res.status()).toBe(200)
-    expect(await res.text()).toMatch(/<loc>https:\/\/[^<]+\/nxt\/<\/loc>/)
+    expect(await res.text()).toContain('<loc>https://nxt.praneeth-rdy.com/</loc>')
+  })
+
+  test('ships the Pages domain and robots.txt', async ({ request }) => {
+    expect((await (await request.get('./CNAME')).text()).trim()).toBe('nxt.praneeth-rdy.com')
+    expect(await (await request.get('./robots.txt')).text()).toContain('Sitemap: https://nxt.praneeth-rdy.com/sitemap.xml')
   })
 
   test('tab title follows navigation', async ({ page }) => {
     await page.goto('./week')
     await page.getByRole('button', { name: 'skip' }).click()
     await expect(page).toHaveTitle('week · nxt')
-    await page.locator('aside a[href="/nxt/today"]').click()
+    await page.locator('aside a[href="/today"]').click()
     await expect(page).toHaveTitle('today · nxt')
   })
 })

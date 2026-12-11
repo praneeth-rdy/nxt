@@ -5,7 +5,7 @@
 <p align="center">
   <b>just the next thing.</b><br />
   a to-do and planning app that shows you one task at a time.<br />
-  <a href="https://praneeth-rdy.com/nxt/">praneeth-rdy.com/nxt</a>
+  <a href="https://nxt.praneeth-rdy.com/">nxt.praneeth-rdy.com</a>
 </p>
 
 ---
@@ -57,10 +57,10 @@ Requires Node 24.
 
 ```sh
 npm install
-npm run dev          # http://localhost:5173/nxt/
+npm run dev          # http://localhost:5173/
 npm run typecheck
 npm test             # unit tests
-npm run test:e2e     # builds, serves under /nxt/, runs desktop and mobile smoke tests
+npm run test:e2e     # builds, serves it, runs desktop and mobile smoke tests
 npm run build        # output in dist/
 ```
 
@@ -68,12 +68,12 @@ The Playwright config uses your installed Chrome (`channel: 'chrome'`). To use P
 
 ## Deploy
 
-`.github/workflows/build-export.yaml` runs on every push to `main`. It typechecks, runs the unit tests, builds with `BASE_PATH=/<repo>/`, and publishes `dist/` to the **`build`** branch using [static-build-export-action](https://github.com/praneeth-rdy/static-build-export-action). Point any static host at that branch:
+`.github/workflows/build-export.yaml` runs on every push to `main`. It typechecks, runs the unit tests, builds, and publishes `dist/` to the **`build`** branch using [static-build-export-action](https://github.com/praneeth-rdy/static-build-export-action). Point any static host at that branch:
 
 1. **GitHub Pages:** in Settings → Pages, choose **Deploy from a branch**, branch `build`, folder `/ (root)`.
 2. Pushes made with the default `GITHUB_TOKEN` don't trigger a Pages build. To have Pages redeploy after every export, add a `TOKEN` repository secret: a fine-grained PAT with *Contents: read & write* on this repo. The workflow uses it when it's present.
 
-URLs are plain paths (`/nxt/week`), with no `#`. Pages has no rewrite rules, so the build also ships the app shell as `404.html`, and deep links survive a refresh. Set `SITE_URL` at build time if the site lives on a different domain, because the Open Graph tags need absolute URLs.
+The app is served at the root of https://nxt.praneeth-rdy.com: `public/CNAME` sets the domain and `public/robots.txt` points crawlers at the sitemap. Old `praneeth-rdy.com/nxt/` links redirect there. URLs are plain paths (`/week`), with no `#`. Pages has no rewrite rules, so the build also ships the app shell as `404.html`, and deep links survive a refresh. To host it elsewhere, set `SITE_URL` (Open Graph tags need absolute URLs), `BASE_PATH` if it lives under a path, and change `public/CNAME`.
 
 ## Brand
 

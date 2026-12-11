@@ -9,10 +9,10 @@ import { HOME_DESCRIPTION, HOME_TITLE, ROUTES } from './src/seo/routes.ts'
 import { resolve } from 'node:path'
 import type { Plugin } from 'vite'
 
-// GitHub Pages serves the app from /<repo>/ — CI sets BASE_PATH from the repo name.
-const BASE = process.env.BASE_PATH ?? '/nxt/'
+// Served from the root of its own subdomain (public/CNAME). Set BASE_PATH to host it under a path instead.
+const BASE = process.env.BASE_PATH ?? '/'
 // Absolute URL of the deployed site, for Open Graph tags (social previews need absolute image URLs).
-const SITE_URL = (process.env.SITE_URL ?? 'https://praneeth-rdy.com').replace(/\/$/, '') + BASE
+const SITE_URL = (process.env.SITE_URL ?? 'https://nxt.praneeth-rdy.com').replace(/\/$/, '') + BASE
 
 const escapeAttr = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
 
@@ -69,9 +69,9 @@ const brandSplash = (): Plugin => ({
 })
 
 // GitHub Pages has no rewrites: unknown paths get 404.html with a 404 status. So:
-// - each app screen gets its own <path>.html (Pages serves /nxt/today from today.html with a 200),
+// - each app screen gets its own <path>.html (Pages serves /today from today.html with a 200),
 //   with its own title and description, marked noindex because the screens hold personal data;
-// - 404.html is the app shell for anything else (e.g. /nxt/list/:id), so refreshes still work;
+// - 404.html is the app shell for anything else (e.g. /list/:id), so refreshes still work;
 // - sitemap.xml lists the one page meant for search results.
 const pagesStaticRoutes = (): Plugin => {
   let outDir = 'dist'

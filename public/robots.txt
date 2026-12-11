@@ -1,0 +1,3 @@
+User-agent: *
+Disallow:
+Sitemap: https://nxt.praneeth-rdy.com/sitemap.xml
