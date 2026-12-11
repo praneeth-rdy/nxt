@@ -1,17 +1,23 @@
 import { AnimatePresence, MotionConfig } from 'motion/react'
-import { useEffect } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { Toaster } from 'sonner'
 import { Celebration } from '@/components/Celebration'
-import { CommandBar } from '@/components/CommandBar'
 import { LaterMenu } from '@/components/LaterMenu'
-import { QuickAdd } from '@/components/QuickAdd'
 import { Shell } from '@/components/Shell'
 import { TaskSheet } from '@/components/task/TaskSheet'
 import { resolvesDark } from '@/lib/theme'
 import { useSettings } from '@/store/settings'
 import { useUI } from '@/store/ui'
 import { Onboarding } from '@/views/Onboarding'
+
+// Loaded on demand (quick add pulls in the date parser, the command bar pulls in cmdk),
+// then prefetched while the browser is idle so opening them never waits on the network.
+const loadQuickAdd = () => import('@/components/QuickAdd')
+const loadCommandBar = () => import('@/components/CommandBar')
+const QuickAdd = lazy(() => loadQuickAdd().then((m) => ({ default: m.QuickAdd })))
+const CommandBar = lazy(() => loadCommandBar().then((m) => ({ default: m.CommandBar })))
+const prefetch = [loadQuickAdd, loadCommandBar, () => import('@/views/TodayView'), () => import('@/views/LaterView'), () => import('@/views/WeekView')]
 
 function useTheme() {
   const theme = useSettings((s) => s.theme)
@@ -60,15 +66,28 @@ function useGlobalShortcuts() {
 export function App() {
   const reduceMotion = useTheme()
   const onboarded = useSettings((s) => s.onboarded)
+  const quickAddOpen = useUI((s) => s.quickAdd.open)
+  const commandOpen = useUI((s) => s.commandOpen)
+  // Once opened, keep the lazy sheets mounted so their close animation can play.
+  const [mounted, setMounted] = useState({ quickAdd: false, command: false })
+  useEffect(() => {
+    if ((quickAddOpen && !mounted.quickAdd) || (commandOpen && !mounted.command))
+      setMounted((m) => ({ quickAdd: m.quickAdd || quickAddOpen, command: m.command || commandOpen }))
+  }, [quickAddOpen, commandOpen, mounted])
   useGlobalShortcuts()
+
+  useEffect(() => {
+    const idle = window.requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 1500))
+    idle(() => prefetch.forEach((load) => load().catch(() => {})))
+  }, [])
 
   return (
     <MotionConfig reducedMotion={reduceMotion ? 'always' : 'user'}>
       <Shell />
-      <QuickAdd />
+      <Suspense>{(quickAddOpen || mounted.quickAdd) && <QuickAdd />}</Suspense>
       <TaskSheet />
       <LaterMenu />
-      <CommandBar />
+      <Suspense>{(commandOpen || mounted.command) && <CommandBar />}</Suspense>
       <Celebration />
       <AnimatePresence>{!onboarded && <Onboarding />}</AnimatePresence>
       <Toaster

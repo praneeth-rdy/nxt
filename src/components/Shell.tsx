@@ -6,6 +6,8 @@ import { StreakBadge } from '@/components/StreakBadge'
 import { Kbd } from '@/components/ui/Kbd'
 import { listDot } from '@/components/ui/Chip'
 import { cn } from '@/lib/cn'
+import { titleFor } from '@/seo/routes'
+import { useEffect } from 'react'
 import { useData } from '@/store/data'
 import { laterCount, nextQueue, todayTasks } from '@/store/selectors'
 import { useUI } from '@/store/ui'
@@ -31,6 +33,12 @@ export function Shell() {
     { to: '/streak', label: 'streak', icon: 'streak' },
   ]
   const mobileNav: NavItem[] = [nav[0], nav[1], nav[3], { to: '/lists', label: 'lists', icon: 'lists' }]
+
+  // Keep the tab title in step with the screen (the static per-route HTML sets it for first loads).
+  const listName = location.pathname.startsWith('/list/') ? lists.find((l) => l.id === location.pathname.split('/')[2])?.name : undefined
+  useEffect(() => {
+    document.title = titleFor(location.pathname, listName)
+  }, [location.pathname, listName])
 
   const listDefaults = location.pathname.startsWith('/list/') ? { listId: location.pathname.split('/')[2] } : undefined
 
@@ -119,18 +127,17 @@ export function Shell() {
         </AnimatePresence>
 
         <main className="min-h-0 flex-1 overflow-y-auto pb-32 md:pb-10">
-          <AnimatePresence mode="wait" initial={false}>
-            <motion.div
-              key={location.pathname.split('/').slice(0, 3).join('/')}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -6, transition: { duration: 0.12 } }}
-              transition={{ duration: 0.32, ease: [0.3, 1.3, 0.6, 1] }}
-              className="h-full"
-            >
-              <Outlet />
-            </motion.div>
-          </AnimatePresence>
+          {/* Each screen springs in on its own, with no exit to wait on, and it never starts invisible: if animation
+              frames are paused (e.g. the tab was hidden mid-transition), the screen still shows, just 10px low. */}
+          <motion.div
+            key={location.pathname.split('/').slice(0, 3).join('/')}
+            initial={{ y: 10 }}
+            animate={{ y: 0 }}
+            transition={{ duration: 0.32, ease: [0.3, 1.3, 0.6, 1] }}
+            className="h-full"
+          >
+            <Outlet />
+          </motion.div>
         </main>
 
         {/* quick add FAB */}

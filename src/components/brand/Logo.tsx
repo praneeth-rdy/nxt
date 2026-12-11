@@ -6,8 +6,8 @@ import { cn } from '@/lib/cn'
 export function Lockup({ className }: { className?: string }) {
   return (
     <span className={cn('inline-block', className)}>
-      <img src={lockupLight} alt="nxt" className="h-full w-auto dark:hidden" draggable={false} />
-      <img src={lockupDark} alt="nxt" className="hidden h-full w-auto dark:block" draggable={false} />
+      <img src={lockupLight} alt="nxt" width={357} height={120} className="h-full w-auto dark:hidden" draggable={false} />
+      <img src={lockupDark} alt="" width={357} height={120} className="hidden h-full w-auto dark:block" draggable={false} />
     </span>
   )
 }

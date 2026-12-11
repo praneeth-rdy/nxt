@@ -61,7 +61,7 @@ export function Onboarding() {
       {step > 0 && <CroppedChevron className="-right-[30%] top-1/2 h-[110%] -translate-y-1/2 text-ink opacity-20 md:-right-[10%]" />}
 
       <div className="flex items-center justify-between px-6 pt-[max(env(safe-area-inset-top),20px)]">
-        <div className="flex gap-1.5" aria-label={`Step ${step + 1} of ${steps.length}`}>
+        <div className="flex gap-1.5" role="img" aria-label={`Step ${step + 1} of ${steps.length}`}>
           {steps.map((_, i) => (
             <motion.span key={i} className={cn('h-1.5 rounded-full', step > 0 ? 'bg-ink' : 'bg-fg')} animate={{ width: i === step ? 28 : 8, opacity: i <= step ? 1 : 0.25 }} transition={{ duration: 0.32, ease: SPRING }} />
           ))}

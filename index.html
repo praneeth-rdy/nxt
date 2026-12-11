@@ -8,18 +8,32 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#F3EFE8" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#15131A" media="(prefers-color-scheme: dark)" />
-    <title>nxt · just the next thing.</title>
-    <meta name="description" content="nxt is a to-do app that shows one task at a time: the next one. Swipe right for done, left for later. Runs in your browser." />
+    <meta name="color-scheme" content="light dark" />
+    <title>%SEO_TITLE%</title>
+    <meta name="description" content="%SEO_DESCRIPTION%" />
+    <meta name="robots" content="%SEO_ROBOTS%" />
+    <link rel="canonical" href="%SEO_URL%" />
+    <link rel="sitemap" type="application/xml" href="%SITE_URL%sitemap.xml" />
+    <meta name="application-name" content="nxt" />
+    <meta name="apple-mobile-web-app-title" content="nxt" />
+    <meta name="author" content="praneeth-rdy" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="nxt" />
-    <meta property="og:title" content="nxt · just the next thing." />
-    <meta property="og:description" content="one thing. then the next. A to-do app that shows one task at a time." />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:title" content="%SEO_TITLE%" />
+    <meta property="og:description" content="%SEO_DESCRIPTION%" />
+    <meta property="og:url" content="%SEO_URL%" />
     <meta property="og:image" content="%SITE_URL%og.png" />
+    <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="nxt: just the next thing." />
-    <meta property="og:url" content="%SITE_URL%" />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="%SEO_TITLE%" />
+    <meta name="twitter:description" content="%SEO_DESCRIPTION%" />
+    <meta name="twitter:image" content="%SITE_URL%og.png" />
+    <meta name="twitter:image:alt" content="nxt: just the next thing." />
+    <!--nxt:jsonld-->
     <script>
       // apply the saved theme before first paint so dark mode doesn't flash
       try {
@@ -45,11 +59,32 @@
       #splash svg { width: min(440px, 82vw); height: auto; overflow: visible; }
       #splash svg.intro { width: min(260px, 55vw); }
       html[data-splash="build"] #splash .intro, html[data-splash="intro"] #splash .build { display: none; }
+      /* Static landing content inside #root: what crawlers and no-JS visitors get. React replaces it on mount. */
+      .static-landing { max-width: 640px; margin: 0 auto; padding: 72px 24px; font-family: "DM Sans", system-ui, sans-serif; line-height: 1.55; }
+      .static-landing h1 { font: 800 44px/1 "Unbounded", "Arial Black", sans-serif; letter-spacing: -0.05em; margin: 0 0 16px; }
+      .static-landing a { color: #D63F0A; }
+      html.dark .static-landing a { color: #FF7A45; }
     </style>
+    <noscript><style>#splash { display: none; }</style></noscript>
   </head>
   <body>
     <div id="splash" role="status" aria-label="Loading nxt"><!--nxt:splash--></div>
-    <div id="root"></div>
+    <div id="root">
+      <main class="static-landing">
+        <h1>nxt. just the next thing.</h1>
+        <p><strong>nxt is a free to-do and planning app that shows you one task at a time: the next one.</strong> Swipe right when it's done, left to save it for later. No wall of tasks, no guilt.</p>
+        <h2>What you can do</h2>
+        <ul>
+          <li><strong>The Next card.</strong> One task, big and clear. Done or later, with undo.</li>
+          <li><strong>Quick add in plain language.</strong> Type “gym tmrw 7am #health !” and the day, time, list and priority are picked up for you.</li>
+          <li><strong>Today and later.</strong> Reorder your day by dragging. Park tasks for tonight, tomorrow, the weekend or someday.</li>
+          <li><strong>Week planner.</strong> Drag tasks between days to plan the week.</li>
+          <li><strong>Lists and streaks.</strong> Your own lists, and a daily streak that counts the days you finished something.</li>
+          <li><strong>Private and offline.</strong> No account and no backend. Your tasks stay in your browser, and the app works offline.</li>
+        </ul>
+        <p>nxt runs in your browser and needs JavaScript. It's open source under the MIT license: <a href="https://github.com/praneeth-rdy/nxt">github.com/praneeth-rdy/nxt</a>.</p>
+      </main>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -3,10 +3,6 @@ import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider } from 'react-router'
 import { App } from './App'
 import { NextView } from '@/views/NextView'
-import { TodayView } from '@/views/TodayView'
-import { LaterView } from '@/views/LaterView'
-import { ListView } from '@/views/ListView'
-import { ListsView } from '@/views/ListsView'
 import './styles/globals.css'
 
 const router = createBrowserRouter(
@@ -15,12 +11,12 @@ const router = createBrowserRouter(
       element: <App />,
       children: [
         { index: true, element: <NextView /> },
-        { path: 'today', element: <TodayView /> },
-        { path: 'later', element: <LaterView /> },
+        { path: 'today', lazy: async () => ({ Component: (await import('@/views/TodayView')).TodayView }) },
+        { path: 'later', lazy: async () => ({ Component: (await import('@/views/LaterView')).LaterView }) },
         { path: 'week', lazy: async () => ({ Component: (await import('@/views/WeekView')).WeekView }) },
         { path: 'streak', lazy: async () => ({ Component: (await import('@/views/StreakView')).StreakView }) },
-        { path: 'lists', element: <ListsView /> },
-        { path: 'list/:id', element: <ListView /> },
+        { path: 'lists', lazy: async () => ({ Component: (await import('@/views/ListsView')).ListsView }) },
+        { path: 'list/:id', lazy: async () => ({ Component: (await import('@/views/ListView')).ListView }) },
         { path: 'settings', lazy: async () => ({ Component: (await import('@/views/SettingsView')).SettingsView }) },
         { path: '*', element: <NextView /> },
       ],
@@ -47,8 +43,9 @@ requestAnimationFrame(() => {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches
   const minimum = reduced ? 0 : document.documentElement.dataset.splash === 'build' ? 1700 : 560
   const elapsed = performance.now() - (window.__splashStart ?? 0)
-  setTimeout(() => {
+  const minTime = new Promise((done) => setTimeout(done, Math.max(0, minimum - elapsed)))
+  minTime.then(() => {
     splash.classList.add('out')
     setTimeout(() => splash.remove(), 260)
-  }, Math.max(0, minimum - elapsed))
+  })
 })

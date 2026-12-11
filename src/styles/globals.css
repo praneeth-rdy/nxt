@@ -97,6 +97,11 @@
   :focus:not(:focus-visible) {
     outline: none;
   }
+  /* The toast library focuses its (often empty) list for screen readers; don't draw a ring around it. */
+  [data-sonner-toaster]:focus,
+  [data-sonner-toaster]:focus-visible {
+    outline: none;
+  }
   button {
     cursor: pointer;
   }
