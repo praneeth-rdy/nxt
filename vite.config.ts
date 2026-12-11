@@ -109,6 +109,25 @@ const pagesStaticRoutes = (): Plugin => {
   }
 }
 
+// Google Analytics 4 (property nxt.praneeth-rdy.com), production builds only so local dev isn't counted.
+// Override with GA_ID=G-XXXX at build time, or set GA_ID= (empty) to build without it.
+const GA_ID = process.env.GA_ID ?? 'G-W2YS7LTNCZ'
+const googleAnalytics = (): Plugin => ({
+  name: 'google-analytics',
+  apply: 'build',
+  transformIndexHtml() {
+    if (!/^G-[A-Z0-9]+$/.test(GA_ID)) return []
+    return [
+      { tag: 'script', injectTo: 'head', attrs: { async: true, src: `https://www.googletagmanager.com/gtag/js?id=${GA_ID}` } },
+      {
+        tag: 'script',
+        injectTo: 'head',
+        children: `window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments)}gtag('js',new Date());gtag('config','${GA_ID}');`,
+      },
+    ]
+  },
+})
+
 export default defineConfig({
   base: BASE,
   define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? '0.1.0') },
@@ -123,6 +142,7 @@ export default defineConfig({
     tailwindcss(),
     svgr(),
     seo(),
+    googleAnalytics(),
     brandSplash(),
     pagesStaticRoutes(),
     VitePWA({

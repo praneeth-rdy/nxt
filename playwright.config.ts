@@ -11,7 +11,7 @@ export default defineConfig({
     { name: 'mobile', use: { ...devices['Pixel 7'], channel: 'chrome' } },
   ],
   webServer: {
-    command: 'npm run build && npx vite preview --port 4317 --strictPort --host 127.0.0.1',
+    command: 'GA_ID= npm run build && npx vite preview --port 4317 --strictPort --host 127.0.0.1',
     url: 'http://127.0.0.1:4317/',
     reuseExistingServer: false,
     timeout: 120_000,

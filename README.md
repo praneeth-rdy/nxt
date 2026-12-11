@@ -75,6 +75,8 @@ The Playwright config uses your installed Chrome (`channel: 'chrome'`). To use P
 
 The app is served at the root of https://nxt.praneeth-rdy.com: `public/CNAME` sets the domain and `public/robots.txt` points crawlers at the sitemap. Old `praneeth-rdy.com/nxt/` links redirect there. URLs are plain paths (`/week`), with no `#`. Pages has no rewrite rules, so the build also ships the app shell as `404.html`, and deep links survive a refresh. To host it elsewhere, set `SITE_URL` (Open Graph tags need absolute URLs), `BASE_PATH` if it lives under a path, and change `public/CNAME`.
 
+Production builds include Google Analytics 4 (`G-W2YS7LTNCZ`) for page views. Tasks never leave the browser. Set `GA_ID=` (empty) to build without it, or `GA_ID=G-…` to use your own property; dev builds and e2e runs don't load it.
+
 ## Brand
 
 `brand/` is a copy of the nxt brand kit, and its files are used as-is: `brand/tokens/nxt-tokens.css` feeds the Tailwind theme, icons and logos are imported straight from `brand/`, and favicons and the social card are copied into `public/` on every dev and build run. The short version of the rules: Tangerine means next, Lime means done, Lilac means later, and text on those colors is always Ink. Headlines use Unbounded, UI text DM Sans, and counts DM Mono. All copy lives in `src/lib/copy.ts`.

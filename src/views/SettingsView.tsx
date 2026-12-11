@@ -67,7 +67,7 @@ export function SettingsView() {
         </Row>
 
         <h2 className="pt-6 pb-1 font-mono text-[11px] tracking-wider text-muted uppercase">your data</h2>
-        <p className="-mt-1 pb-1 text-sm text-muted">Everything is stored in this browser only. Nothing is sent anywhere. Export a backup to move it to another device.</p>
+        <p className="-mt-1 pb-1 text-sm text-muted">Your tasks, lists and streak are stored in this browser only and are never sent anywhere. The site counts visits with Google Analytics, which never sees your tasks. Export a backup to move your data to another device.</p>
         <Row title="Export" body="Download all tasks, lists and streak history as JSON.">
           <Button size="sm" onClick={exportJson}>
             Export
