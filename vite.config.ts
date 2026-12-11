@@ -35,6 +35,7 @@ const pagesSpaFallback = (): Plugin => {
 
 export default defineConfig({
   base: BASE,
+  define: { __APP_VERSION__: JSON.stringify(process.env.npm_package_version ?? '0.1.0') },
   resolve: {
     alias: {
       '@brand': resolve(import.meta.dirname, 'brand'),
