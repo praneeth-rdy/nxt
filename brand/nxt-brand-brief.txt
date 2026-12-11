@@ -1,0 +1,16 @@
+NXT BRAND BRIEF, v1.0, December 11, 2026
+
+WHAT: nxt is a to-do and task tracking app for Gen Z that shows one task at a time: the next one. Features (proposed): the Next card, plain-language quick add, swipe right for done and left for later, a daily streak, widgets.
+NAME: Always lowercase "nxt", said "next". Never NXT, Nxt or Next.
+IDEA: The "next" chevron bends into a check when a task is done. Next becomes done.
+BRAND LINE: just the next thing. (lowercase, with the period). Campaign: one thing. then the next.
+PRINCIPLES: One thing per screen. No guilt. Finishing feels good. Fast in, fast out.
+LOGO: Ink chevron on a Tangerine rounded tile (13/48 corner radius) plus lowercase wordmark in Unbounded 800, tracking -0.05em. On Tangerine the tile turns Night; a Lime tile with a check is for celebrations. Never capitalize, flip the chevron, color one letter, or add gradients or shadows.
+COLOR: Tangerine #FF5A1F = next (brand, primary buttons with Ink text). Lime #C8F560 = done. Lilac #CDB8FF = later. Ink #15131A, White #FFFFFF, Oat #F3EFE8, Night surface #201D27, Mist #6B6574 / #A39DAD. Orange text uses #D63F0A on light, #FF7A45 on dark. Text on Tangerine, Lime and Lilac is always Ink. Never white on Tangerine, never Lime on White.
+TYPE: Unbounded 700/800 for headlines and the Next card, DM Sans for UI and body, DM Mono for counts and times. Brand lines lowercase; UI sentences in sentence case.
+GRAPHICS: Flat fields of one state color, huge lowercase Unbounded headlines, the chevron cropped off an edge at 20-30% opacity. No gradients, 3D or stock photos.
+MOTION: Tap, pop, gone. pop 240ms cubic-bezier(.3,1.6,.6,1) for checks and the morph; spring 320ms cubic-bezier(.3,1.3,.6,1) for the Next card; swipe 260ms cubic-bezier(.2,.8,.3,1) for rows leaving; tap 100ms. Light haptic on done. Respect reduced motion.
+VOICE: The group chat friend who has it together. Short, warm, hype not pressure. One slang word per screen max (W, lock in, no stress, bet, touch grass). Zero slang in errors, payments, privacy or data loss.
+SAY: next, done, later, you got this, no stress, streak.
+AVOID: productivity, optimize, overdue (in caps or red), AI-powered, ultimate, yeet, slay queen, guilt.
+EXAMPLE: "done. next up: gym."

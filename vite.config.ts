@@ -1,0 +1,71 @@
+import { defineConfig } from 'vitest/config'
+import react from '@vitejs/plugin-react'
+import tailwindcss from '@tailwindcss/vite'
+import svgr from 'vite-plugin-svgr'
+import { VitePWA } from 'vite-plugin-pwa'
+import { copyFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import type { Plugin } from 'vite'
+
+// GitHub Pages serves the app from /<repo>/ — CI sets BASE_PATH from the repo name.
+const BASE = process.env.BASE_PATH ?? '/nxt/'
+// Absolute URL of the deployed site, for Open Graph tags (social previews need absolute image URLs).
+const SITE_URL = (process.env.SITE_URL ?? 'https://praneeth-rdy.github.io').replace(/\/$/, '') + BASE
+
+const siteUrl = (): Plugin => ({
+  name: 'site-url',
+  transformIndexHtml: (html) => html.replaceAll('%SITE_URL%', SITE_URL),
+})
+
+// GitHub Pages has no rewrites: it serves 404.html for unknown paths, so ship the app shell
+// as 404.html too and deep links like /nxt/week survive a refresh.
+const pagesSpaFallback = (): Plugin => {
+  let outDir = 'dist'
+  return {
+    name: 'pages-spa-fallback',
+    apply: 'build',
+    configResolved(c) {
+      outDir = resolve(c.root, c.build.outDir)
+    },
+    closeBundle() {
+      copyFileSync(resolve(outDir, 'index.html'), resolve(outDir, '404.html'))
+    },
+  }
+}
+
+export default defineConfig({
+  base: BASE,
+  resolve: {
+    alias: {
+      '@brand': resolve(import.meta.dirname, 'brand'),
+      '@': resolve(import.meta.dirname, 'src'),
+    },
+  },
+  plugins: [
+    react(),
+    tailwindcss(),
+    svgr(),
+    siteUrl(),
+    pagesSpaFallback(),
+    VitePWA({
+      registerType: 'autoUpdate',
+      includeAssets: ['favicon.svg', 'favicon.ico', 'apple-touch-icon.png'],
+      workbox: { navigateFallback: 'index.html', globPatterns: ['**/*.{js,css,html,svg,woff2,png}'] },
+      manifest: {
+        name: 'nxt',
+        short_name: 'nxt',
+        description: 'just the next thing. a to-do app that shows one task at a time.',
+        theme_color: '#FF5A1F',
+        background_color: '#F3EFE8',
+        display: 'standalone',
+        icons: [
+          { src: 'icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: 'icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          { src: 'icon-maskable-1024.png', sizes: '1024x1024', type: 'image/png', purpose: 'maskable' },
+          { src: 'favicon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+        ],
+      },
+    }),
+  ],
+  test: { environment: 'jsdom', include: ['tests/**/*.test.ts'] },
+})
