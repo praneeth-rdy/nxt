@@ -4,10 +4,10 @@ import { Link } from 'react-router'
 import { BrandIcon } from '@/components/brand/BrandIcon'
 import { computeStreak } from '@/lib/streak'
 import { cn } from '@/lib/cn'
-import { useData } from '@/store/data'
+import { useAllDone } from '@/store/data'
 
 export function StreakBadge({ className }: { className?: string }) {
-  const doneLog = useData((s) => s.doneLog)
+  const doneLog = useAllDone()
   const { current, doneToday } = computeStreak(doneLog)
   const prev = useRef(current)
   const [bump, setBump] = useState(0)

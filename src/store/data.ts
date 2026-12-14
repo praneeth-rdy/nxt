@@ -1,15 +1,16 @@
+import { useMemo } from 'react'
 import { create } from 'zustand'
 import { persist, createJSONStorage } from 'zustand/middleware'
 import { nanoid } from 'nanoid'
 import { addDays, nextSaturday, set } from 'date-fns'
 import { addDayKey, dayKey, todayKey, TONIGHT_HOUR, type DayKey } from '@/lib/dates'
-import { migrate, SCHEMA_VERSION, type DataSnapshot, type List, type ListColor, type Task } from './schema'
+import { migrate, SCHEMA_VERSION, TOMBSTONE_TTL_MS, type DataSnapshot, type List, type ListColor, type PersistedData, type Task } from './schema'
 
 export type LaterOption = 'tonight' | 'tomorrow' | 'weekend' | 'nextweek' | 'someday'
 
-export type NewTask = Partial<Omit<Task, 'id' | 'createdAt' | 'done' | 'order'>> & { title: string }
+export type NewTask = Partial<Omit<Task, 'id' | 'createdAt' | 'done' | 'order' | 'updatedAt'>> & { title: string }
 
-interface DataState extends DataSnapshot {
+interface DataState extends PersistedData {
   addTask: (t: NewTask) => string
   updateTask: (id: string, patch: Partial<Task>) => void
   completeTask: (id: string, now?: Date) => Task | undefined
@@ -27,12 +28,17 @@ interface DataState extends DataSnapshot {
   importData: (snapshot: DataSnapshot) => void
   resetAll: () => void
   seedSamples: () => void
+  /** Writes state that came from sync as-is, without stamping new edit times. */
+  applySync: (patch: Partial<PersistedData>) => void
+  /** Drops tombstones older than TOMBSTONE_TTL_MS. */
+  pruneTombstones: (now?: number) => void
 }
 
-const empty: DataSnapshot = { version: SCHEMA_VERSION, tasks: [], lists: [], doneLog: {} }
+const empty: PersistedData = { version: SCHEMA_VERSION, tasks: [], lists: [], doneLog: {}, tombstones: {}, doneLogUpdatedAt: 0, otherDoneLogs: {} }
 
-const bump = (log: Record<DayKey, number>, k: DayKey, by: number) => {
-  const next = { ...log, [k]: Math.max(0, (log[k] ?? 0) + by) }
+/** `floor` goes below 0 only when other synced devices counted that day, so an undo here can cancel a done from there. */
+const bump = (log: Record<DayKey, number>, k: DayKey, by: number, floor = 0) => {
+  const next = { ...log, [k]: Math.max(floor, (log[k] ?? 0) + by) }
   if (next[k] === 0) delete next[k]
   return next
 }
@@ -47,6 +53,26 @@ function initialOrder(tasks: Task[], t: NewTask): number {
 
 export const LIST_COLORS: ListColor[] = ['tangerine', 'lime', 'lilac', 'ink']
 
+/** Every edit stamps `updatedAt`, which sync uses to keep the newer copy. */
+const stamp = <T extends { updatedAt: number }>(x: T, patch: Partial<T> = {}): T => ({ ...x, ...patch, updatedAt: Date.now() })
+
+/** Records deletions so they reach other devices when sync is on. */
+const bury = (tombstones: Record<string, number>, keys: string[]) => {
+  if (keys.length === 0) return tombstones
+  const now = Date.now()
+  const next = { ...tombstones }
+  for (const k of keys) next[k] = now
+  return next
+}
+const unbury = (tombstones: Record<string, number>, key: string) => {
+  if (!(key in tombstones)) return tombstones
+  const next = { ...tombstones }
+  delete next[key]
+  return next
+}
+
+const othersOn = (others: Record<string, Record<DayKey, number>>, k: DayKey) => Object.values(others).reduce((n, log) => n + (log[k] ?? 0), 0)
+
 export const useData = create<DataState>()(
   persist(
     (setState, get) => ({
@@ -54,23 +80,25 @@ export const useData = create<DataState>()(
 
       addTask: (t) => {
         const id = nanoid(10)
+        const now = Date.now()
         setState((s) => ({
           tasks: [
             ...s.tasks,
-            { priority: 0, ...t, id, title: t.title.trim(), done: false, createdAt: Date.now(), order: initialOrder(s.tasks, t) },
+            { priority: 0, ...t, id, title: t.title.trim(), done: false, createdAt: now, updatedAt: now, order: initialOrder(s.tasks, t) },
           ],
         }))
         return id
       },
 
-      updateTask: (id, patch) => setState((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...patch } : t)) })),
+      updateTask: (id, patch) => setState((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? stamp(t, patch) : t)) })),
 
       completeTask: (id, now = new Date()) => {
         const prev = get().tasks.find((t) => t.id === id)
         if (!prev || prev.done) return prev
         setState((s) => ({
-          tasks: s.tasks.map((t) => (t.id === id ? { ...t, done: true, doneAt: now.getTime(), snoozedUntil: undefined } : t)),
+          tasks: s.tasks.map((t) => (t.id === id ? stamp(t, { done: true, doneAt: now.getTime(), snoozedUntil: undefined }) : t)),
           doneLog: bump(s.doneLog, dayKey(now), 1),
+          doneLogUpdatedAt: Date.now(),
         }))
         return prev
       },
@@ -78,10 +106,13 @@ export const useData = create<DataState>()(
       uncompleteTask: (id) => {
         const prev = get().tasks.find((t) => t.id === id)
         if (!prev?.done) return
-        setState((s) => ({
-          tasks: s.tasks.map((t) => (t.id === id ? { ...t, done: false, doneAt: undefined } : t)),
-          doneLog: prev.doneAt ? bump(s.doneLog, dayKey(new Date(prev.doneAt)), -1) : s.doneLog,
-        }))
+        setState((s) => {
+          const k = prev.doneAt ? dayKey(new Date(prev.doneAt)) : undefined
+          return {
+            tasks: s.tasks.map((t) => (t.id === id ? stamp(t, { done: false, doneAt: undefined }) : t)),
+            ...(k ? { doneLog: bump(s.doneLog, k, -1, -othersOn(s.otherDoneLogs, k)), doneLogUpdatedAt: Date.now() } : {}),
+          }
+        })
       },
 
       laterTask: (id, option, now = new Date()) => {
@@ -109,57 +140,93 @@ export const useData = create<DataState>()(
             patch = { day: undefined, time: undefined, someday: true, snoozedUntil: undefined }
             break
         }
-        setState((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? { ...t, ...patch, order: Date.now() } : t)) }))
+        setState((s) => ({ tasks: s.tasks.map((t) => (t.id === id ? stamp(t, { ...patch, order: Date.now() }) : t)) }))
         return prev
       },
 
       bringBack: (id) =>
         setState((s) => ({
           tasks: s.tasks.map((t) =>
-            t.id === id ? { ...t, day: todayKey(), someday: false, snoozedUntil: undefined, done: false, order: Math.min(0, ...s.tasks.map((x) => x.order)) - 1 } : t,
+            t.id === id ? stamp(t, { day: todayKey(), someday: false, snoozedUntil: undefined, done: false, order: Math.min(0, ...s.tasks.map((x) => x.order)) - 1 }) : t,
           ),
         })),
 
       deleteTask: (id) => {
         const prev = get().tasks.find((t) => t.id === id)
-        setState((s) => ({ tasks: s.tasks.filter((t) => t.id !== id) }))
+        if (!prev) return prev
+        setState((s) => ({ tasks: s.tasks.filter((t) => t.id !== id), tombstones: bury(s.tombstones, [`task:${id}`]) }))
         return prev
       },
 
+      // Undo puts back an earlier copy, which is itself a new edit.
       restoreTask: (task) =>
-        setState((s) => ({ tasks: s.tasks.some((t) => t.id === task.id) ? s.tasks.map((t) => (t.id === task.id ? task : t)) : [...s.tasks, task] })),
+        setState((s) => {
+          const t = stamp(task)
+          return {
+            tasks: s.tasks.some((x) => x.id === task.id) ? s.tasks.map((x) => (x.id === task.id ? t : x)) : [...s.tasks, t],
+            tombstones: unbury(s.tombstones, `task:${task.id}`),
+          }
+        }),
 
       reorder: (ids) => {
         const current = get().tasks.filter((t) => ids.includes(t.id))
         const slots = current.map((t) => t.order).sort((a, b) => a - b)
         const orderOf = new Map(ids.map((id, i) => [id, slots[i] ?? i]))
-        setState((s) => ({ tasks: s.tasks.map((t) => (orderOf.has(t.id) ? { ...t, order: orderOf.get(t.id)! } : t)) }))
+        setState((s) => ({
+          tasks: s.tasks.map((t) => (orderOf.has(t.id) && t.order !== orderOf.get(t.id) ? stamp(t, { order: orderOf.get(t.id)! }) : t)),
+        }))
       },
 
       moveToDay: (id, day) =>
         setState((s) => ({
-          tasks: s.tasks.map((t) => (t.id === id ? { ...t, day, someday: day ? false : t.someday, snoozedUntil: undefined, order: Date.now() } : t)),
+          tasks: s.tasks.map((t) => (t.id === id ? stamp(t, { day, someday: day ? false : t.someday, snoozedUntil: undefined, order: Date.now() }) : t)),
         })),
 
       addList: (name, emoji = '✦', color) => {
         const id = nanoid(8)
         setState((s) => ({
-          lists: [...s.lists, { id, name: name.trim(), emoji, color: color ?? LIST_COLORS[s.lists.length % LIST_COLORS.length], order: s.lists.length }],
+          lists: [
+            ...s.lists,
+            { id, name: name.trim(), emoji, color: color ?? LIST_COLORS[s.lists.length % LIST_COLORS.length], order: s.lists.length, updatedAt: Date.now() },
+          ],
         }))
         return id
       },
 
-      updateList: (id, patch) => setState((s) => ({ lists: s.lists.map((l) => (l.id === id ? { ...l, ...patch } : l)) })),
+      updateList: (id, patch) => setState((s) => ({ lists: s.lists.map((l) => (l.id === id ? stamp(l, patch) : l)) })),
 
       deleteList: (id) =>
         setState((s) => ({
           lists: s.lists.filter((l) => l.id !== id),
-          tasks: s.tasks.map((t) => (t.listId === id ? { ...t, listId: undefined } : t)),
+          tasks: s.tasks.map((t) => (t.listId === id ? stamp(t, { listId: undefined }) : t)),
+          tombstones: bury(s.tombstones, [`list:${id}`]),
         })),
 
-      importData: (snap) => setState({ tasks: snap.tasks, lists: snap.lists, doneLog: snap.doneLog ?? {}, version: SCHEMA_VERSION }),
+      // Replacing everything is an edit to every item: what's gone becomes a tombstone, what's imported is stamped now.
+      importData: (snap) =>
+        setState((s) => {
+          const now = Date.now()
+          const keep = new Set([...snap.tasks.map((t) => `task:${t.id}`), ...snap.lists.map((l) => `list:${l.id}`)])
+          const gone = [...s.tasks.map((t) => `task:${t.id}`), ...s.lists.map((l) => `list:${l.id}`)].filter((k) => !keep.has(k))
+          const tombstones = bury(s.tombstones, gone)
+          for (const k of keep) delete tombstones[k]
+          return {
+            tasks: snap.tasks.map((t) => ({ ...t, updatedAt: now })),
+            lists: snap.lists.map((l) => ({ ...l, updatedAt: now })),
+            doneLog: snap.doneLog ?? {},
+            doneLogUpdatedAt: now,
+            otherDoneLogs: {},
+            tombstones,
+            version: SCHEMA_VERSION,
+          }
+        }),
 
-      resetAll: () => setState({ ...empty }),
+      resetAll: () =>
+        setState((s) => ({
+          ...empty,
+          tombstones: bury(s.tombstones, [...s.tasks.map((t) => `task:${t.id}`), ...s.lists.map((l) => `list:${l.id}`)]),
+          doneLogUpdatedAt: Date.now(),
+        })),
 
       seedSamples: () => {
         const today = todayKey()
@@ -175,20 +242,58 @@ export const useData = create<DataState>()(
         addTask({ title: 'book the dentist', day: addDayKey(today, 2) })
         addTask({ title: 'learn to make ramen from scratch', someday: true, listId: me })
       },
+
+      applySync: (patch) => setState(patch),
+
+      pruneTombstones: (now = Date.now()) => {
+        const old = Object.entries(get().tombstones).filter(([, at]) => now - at > TOMBSTONE_TTL_MS)
+        if (old.length === 0) return
+        setState((s) => {
+          const tombstones = { ...s.tombstones }
+          for (const [k] of old) delete tombstones[k]
+          return { tombstones }
+        })
+      },
     }),
     {
       name: 'nxt:data',
       version: SCHEMA_VERSION,
       storage: createJSONStorage(() => localStorage),
       migrate: (persisted, from) => migrate(persisted, from) as DataState,
-      partialize: (s) => ({ version: s.version, tasks: s.tasks, lists: s.lists, doneLog: s.doneLog }),
+      partialize: (s): PersistedData => ({
+        version: s.version,
+        tasks: s.tasks,
+        lists: s.lists,
+        doneLog: s.doneLog,
+        tombstones: s.tombstones,
+        doneLogUpdatedAt: s.doneLogUpdatedAt,
+        otherDoneLogs: s.otherDoneLogs,
+      }),
+      onRehydrateStorage: () => (state) => state?.pruneTombstones(),
     },
   ),
 )
 
 export function exportSnapshot(): DataSnapshot {
-  const { tasks, lists, doneLog } = useData.getState()
-  return { version: SCHEMA_VERSION, tasks, lists, doneLog }
+  const { tasks, lists } = useData.getState()
+  return { version: SCHEMA_VERSION, tasks, lists, doneLog: allDone(useData.getState()) }
+}
+
+/** Done counts per day across this browser and other synced devices (drives the streak). */
+export function allDone(s: Pick<PersistedData, 'doneLog' | 'otherDoneLogs'>): Record<DayKey, number> {
+  const others = Object.values(s.otherDoneLogs ?? {})
+  if (others.length === 0) return s.doneLog
+  const total: Record<DayKey, number> = { ...s.doneLog }
+  for (const log of others) for (const [k, n] of Object.entries(log)) total[k] = (total[k] ?? 0) + n
+  for (const k of Object.keys(total)) if (total[k] <= 0) delete total[k]
+  return total
+}
+
+/** Hook form of `allDone`, stable between renders. */
+export function useAllDone(): Record<DayKey, number> {
+  const doneLog = useData((s) => s.doneLog)
+  const otherDoneLogs = useData((s) => s.otherDoneLogs)
+  return useMemo(() => allDone({ doneLog, otherDoneLogs }), [doneLog, otherDoneLogs])
 }
 
 /** Light validation for imported JSON, so a bad file can't break the app. */

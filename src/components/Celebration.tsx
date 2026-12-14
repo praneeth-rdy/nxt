@@ -4,7 +4,7 @@ import { ChevronMorph } from '@/components/brand/ChevronMorph'
 import { CroppedChevron } from '@/components/brand/Logo'
 import { copy } from '@/lib/copy'
 import { computeStreak } from '@/lib/streak'
-import { useData } from '@/store/data'
+import { useAllDone } from '@/store/data'
 import { useUI } from '@/store/ui'
 
 const SPRING = [0.3, 1.3, 0.6, 1] as const
@@ -18,7 +18,7 @@ const DOTS = Array.from({ length: 14 }, (_, i) => {
 export function Celebration() {
   const at = useUI((s) => s.celebration)
   const end = useUI((s) => s.endCelebration)
-  const doneLog = useData((s) => s.doneLog)
+  const doneLog = useAllDone()
   const [morph, setMorph] = useState(false)
 
   useEffect(() => {

@@ -22,6 +22,8 @@ export interface Task {
   /** Manual sort order; lower comes first. */
   order: number
   createdAt: number
+  /** Last local edit (epoch ms). Sync keeps the newer copy of each task by this. */
+  updatedAt: number
 }
 
 export interface List {
@@ -30,6 +32,8 @@ export interface List {
   emoji: string
   color: ListColor
   order: number
+  /** Last local edit (epoch ms). */
+  updatedAt: number
 }
 
 export interface DataSnapshot {
@@ -40,14 +44,35 @@ export interface DataSnapshot {
   doneLog: Record<DayKey, number>
 }
 
-export const SCHEMA_VERSION = 1
+/** Sync bookkeeping kept next to the data (see CLAUDE.md, "Sync"). Signed-out use never reads it. */
+export interface SyncFields {
+  /** Deleted tasks and lists, `task:<id>` / `list:<id>` → deletion time (epoch ms), so deletes can sync. */
+  tombstones: Record<string, number>
+  /** When this browser's own `doneLog` last changed (epoch ms). */
+  doneLogUpdatedAt: number
+  /** Done counts finished on other synced devices, by device id. The streak adds them to `doneLog`. */
+  otherDoneLogs: Record<string, Record<DayKey, number>>
+}
 
-/** Upgrade persisted data from older versions. Add a case per version bump. */
-export function migrate(persisted: unknown, fromVersion: number): Partial<DataSnapshot> {
-  const data = (persisted ?? {}) as Partial<DataSnapshot>
-  switch (fromVersion) {
-    // case 0: future migrations go here, falling through to the latest version
-    default:
-      return data
+export type PersistedData = DataSnapshot & SyncFields
+
+export const SCHEMA_VERSION = 2
+
+/** Tombstones older than this are dropped on load; by then every synced device has seen them. */
+export const TOMBSTONE_TTL_MS = 90 * 24 * 3600_000
+
+/** Upgrade persisted data from older versions. */
+export function migrate(persisted: unknown, fromVersion: number, now: number = Date.now()): Partial<PersistedData> {
+  const data = { ...((persisted ?? {}) as Partial<PersistedData>) }
+  // Each step upgrades one version; add a new `if` per version bump.
+  if (fromVersion < 2) {
+    // v2: per-item `updatedAt` and sync bookkeeping. Existing tasks keep every field.
+    data.tasks = (data.tasks ?? []).map((t) => ({ ...t, updatedAt: t.updatedAt ?? t.doneAt ?? t.createdAt ?? now }))
+    data.lists = (data.lists ?? []).map((l) => ({ ...l, updatedAt: l.updatedAt ?? now }))
+    data.tombstones = data.tombstones ?? {}
+    data.doneLogUpdatedAt = data.doneLogUpdatedAt ?? (Object.keys(data.doneLog ?? {}).length ? now : 0)
+    data.otherDoneLogs = data.otherDoneLogs ?? {}
   }
+  data.version = SCHEMA_VERSION
+  return data
 }
