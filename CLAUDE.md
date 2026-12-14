@@ -41,7 +41,7 @@ nxt is a front-end-only to-do and planning app (React, TypeScript, Vite, Tailwin
 
 - `npm run typecheck`
 - `npm test` (Vitest)
-- `npm run test:e2e` (Playwright: builds, then previews on port 4317). `e2e/sync.spec.ts` checks that signed-out visitors make no Supabase requests and, with Supabase mocked, that a signed-in session pushes.
+- `npm run test:e2e` (Playwright: builds, then previews on port 4317). `e2e/sync.spec.ts` checks that signed-out visitors make no Supabase requests and, with Supabase mocked, that a signed-in session pushes, including edits made while opened offline.
 
 ## Working style
 
@@ -54,6 +54,7 @@ nxt is a front-end-only to-do and planning app (React, TypeScript, Vite, Tailwin
 Optional account sync through the shared praneeth-rdy Supabase project. The backend (tables, RLS, triggers) lives in the sibling `auth` repo (`docs/SYNC.md`, `docs/DATABASE.md`, `supabase/migrations/`); never change it from here.
 
 - **Signed-out visitors make no network calls to Supabase and never load the client.** `src/sync/boot.ts` checks `document.cookie` for `sb-<project ref>-auth-token` (or chunked `.0`) and only then `import()`s `src/sync/engine.ts`. Keep `@supabase/*` imports out of every other file so it stays a separate lazy chunk (`engine-*.js`, also excluded from the PWA precache). The only signed-out UI is a quiet "Sign in to sync" row in settings.
+- Offline: sync isn't needed offline. If a signed-in person opens nxt offline, the engine import fails (it isn't precached; keep it that way); `boot.ts` retries on `online`, focus and visibility, with a fresh `?retry=n` URL so a cached failed import is never reused. Signed-in people keep full offline use; the status reads "Offline · changes will sync when you're back online". On start the engine pushes everything whose `updatedAt` differs from what `nxt:sync` recorded as synced, so edits made while it wasn't loaded are pushed too. Edit times are strictly increasing per item (`after()` in `src/store/data.ts`), so a delete or edit in the same millisecond still counts as newer.
 - Env: `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (`.env.local` for dev, see `.env.example`; repo secrets of the same names in CI). If either is missing the app builds and runs and the sync UI is hidden. Only the publishable key, never a secret key.
 - Sign in links to `https://auth.praneeth-rdy.com/?return=<current URL>`, which sets the session cookie on `.praneeth-rdy.com` (on localhost the cookie isn't shared, so sign-in only works on the real domain). Sign out is `signOut({ scope: 'local' })`: it signs out of every praneeth-rdy app on the device; the UI says so. It stops sync and keeps local data.
 - Files: `src/sync/config.ts` (env, cookie check, URLs), `status.ts` (zustand status for the UI), `boot.ts`, `engine.ts` (Supabase client, push/pull loop), `merge.ts` (pure merge logic, unit-tested in `tests/sync.test.ts`), `src/components/SyncSection.tsx` (settings UI).

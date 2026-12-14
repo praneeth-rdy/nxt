@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { expect, test } from '@playwright/test'
+import { expect, test, type BrowserContext, type Page } from '@playwright/test'
 
 // Optional sync. These runs use the Supabase settings from .env.local when present; without them sync is hidden.
 const hasSync = !!process.env.VITE_SUPABASE_URL || existsSync('.env.local')
@@ -41,8 +41,10 @@ test('signed out: no Supabase requests, old data intact, a quiet sign-in entry',
   expect(calls).toEqual([])
 })
 
-test('signed in: loads the engine, shows the account and pushes local tasks', async ({ page, context }) => {
-  test.skip(!hasSync, 'no Supabase settings in this build')
+const sessionUser = { id: '00000000-0000-4000-8000-000000000001', email: 'sync-test@example.com', aud: 'authenticated', role: 'authenticated' }
+
+/** Adds a fake (unexpired) session cookie, as auth.praneeth-rdy.com would. */
+async function signIn(context: BrowserContext) {
   const env = existsSync('.env.local') ? readFileSync('.env.local', 'utf8') : ''
   const url = process.env.VITE_SUPABASE_URL ?? env.match(/^VITE_SUPABASE_URL=(.*)$/m)![1].trim()
   const ref = new URL(url).hostname.split('.')[0]
@@ -52,13 +54,16 @@ test('signed in: loads the engine, shows the account and pushes local tasks', as
     token_type: 'bearer',
     expires_in: 3600,
     expires_at: Math.floor(Date.now() / 1000) + 3600,
-    user: { id: '00000000-0000-4000-8000-000000000001', email: 'sync-test@example.com', aud: 'authenticated', role: 'authenticated' },
+    user: sessionUser,
   }
   await context.addCookies([
     { name: `sb-${ref}-auth-token`, value: `base64-${Buffer.from(JSON.stringify(session)).toString('base64url')}`, domain: '127.0.0.1', path: '/' },
   ])
+}
 
-  const pushed: { kind: string; id: string; user_id: string }[] = []
+/** Fakes the Supabase REST API; returns the rows pushed to sync_items. */
+async function mockSupabase(page: Page) {
+  const pushed: { kind: string; id: string; user_id: string; data: { title?: string } }[] = []
   await page.route(/supabase\.co/, async (route) => {
     const req = route.request()
     const u = new URL(req.url())
@@ -74,8 +79,16 @@ test('signed in: loads the engine, shows the account and pushes local tasks', as
     }
     return json({})
   })
-  await page.addInitScript(() => localStorage.setItem('nxt:settings', JSON.stringify({ state: { onboarded: true }, version: 0 })))
+  return pushed
+}
 
+const onboarded = () => localStorage.setItem('nxt:settings', JSON.stringify({ state: { onboarded: true }, version: 0 }))
+
+test('signed in: loads the engine, shows the account and pushes local tasks', async ({ page, context }) => {
+  test.skip(!hasSync, 'no Supabase settings in this build')
+  await signIn(context)
+  const pushed = await mockSupabase(page)
+  await page.addInitScript(onboarded)
   await page.goto('./settings')
   await expect(page.getByText('sync-test@example.com')).toBeVisible()
   await expect(page.getByRole('status').filter({ hasText: 'Synced' })).toBeVisible()
@@ -87,5 +100,40 @@ test('signed in: loads the engine, shows the account and pushes local tasks', as
   await input.fill('synced task')
   await input.press('Enter')
   await expect.poll(() => pushed.filter((r) => r.kind === 'task').length, { timeout: 10_000 }).toBe(1)
-  expect(pushed[0].user_id).toBe(session.user.id)
+  expect(pushed[0].user_id).toBe(sessionUser.id)
+})
+
+test('signed in but opened offline: engine loads when back online and pushes offline edits', async ({ page, context }) => {
+  test.skip(!hasSync, 'no Supabase settings in this build')
+  await page.addInitScript(onboarded)
+  // First visit online and signed out, so the service worker precaches the app (not the engine).
+  await page.goto('./')
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready
+  })
+  await page.reload()
+  expect(await page.evaluate(() => !!navigator.serviceWorker.controller)).toBe(true)
+
+  await signIn(context)
+  const pushed = await mockSupabase(page)
+  const engineLoads: string[] = []
+  page.on('requestfinished', (r) => {
+    if (/\/engine-[^/]*\.js/.test(r.url())) engineLoads.push(r.url())
+  })
+  await context.setOffline(true)
+  await page.goto('./settings')
+  await expect(page.getByText("Offline · changes will sync when you're back online")).toBeVisible()
+
+  // Edit while offline, with no engine loaded.
+  await page.getByRole('button', { name: /Add a task/ }).click()
+  const input = page.getByRole('textbox', { name: 'New task' })
+  await input.fill('made offline')
+  await input.press('Enter')
+  await input.press('Escape')
+  expect(engineLoads).toEqual([])
+
+  await context.setOffline(false)
+  await expect(page.getByText('sync-test@example.com')).toBeVisible({ timeout: 10_000 })
+  await expect.poll(() => pushed.filter((r) => r.kind === 'task').map((r) => r.data.title), { timeout: 10_000 }).toEqual(['made offline'])
+  expect(engineLoads.length).toBeGreaterThan(0)
 })

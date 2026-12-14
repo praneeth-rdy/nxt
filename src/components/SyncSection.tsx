@@ -13,7 +13,7 @@ const statusText: Partial<Record<SyncPhase, string>> = {
   starting: 'Connecting',
   syncing: 'Syncing',
   synced: 'Synced',
-  offline: 'Offline',
+  offline: "Offline · changes will sync when you're back online",
   retrying: 'Not synced yet, retrying',
   'app-deleted': 'Sync is off',
   'account-deleting': 'Sync is off',

@@ -1,20 +1,57 @@
 // Starts sync only for people who signed in on auth.praneeth-rdy.com. Signed-out visitors make no request
 // to Supabase and never download the client: the engine chunk is imported only when the auth cookie exists.
+// The chunk isn't precached, so opening nxt offline makes the import fail: it is retried when the network comes
+// back or the tab regains focus. Sync isn't needed offline; local edits are pushed once the engine starts.
 import { hasAuthCookie, SYNC_AVAILABLE } from './config'
 import { useSync } from './status'
 
-let started = false
+type Engine = { start: () => Promise<void> }
 
-export function startSync() {
-  if (started || !SYNC_AVAILABLE || !hasAuthCookie()) return
-  started = true
-  useSync.setState({ phase: 'starting' })
-  import('./engine')
-    .then((m) => m.start())
-    .catch(() => {
-      // Usually offline on first load (the chunk isn't precached): try again once the network is back.
-      started = false
-      useSync.setState({ phase: 'offline' })
-      addEventListener('online', startSync, { once: true })
-    })
+/** A failed dynamic import may be cached by the browser for that URL; retry the same chunk with a fresh query. */
+function retryUrl(error: unknown, attempt: number): string | undefined {
+  const url = String((error as Error)?.message ?? error).match(/https?:\/\/\S+?\.js/)?.[0]
+  return url ? `${url}?retry=${attempt}` : undefined
 }
+
+export function createBoot(load: () => Promise<Engine>, loadUrl: (url: string) => Promise<Engine> = (u) => import(/* @vite-ignore */ u)) {
+  let state: 'idle' | 'loading' | 'started' = 'idle'
+  let attempt = 0
+  let lastError: unknown
+
+  const retry = () => {
+    if (document.visibilityState === 'hidden') return
+    void boot()
+  }
+  const listen = (on: boolean) => {
+    const method = on ? addEventListener : removeEventListener
+    method('online', retry)
+    method('focus', retry)
+    ;(on ? document.addEventListener : document.removeEventListener).call(document, 'visibilitychange', retry)
+  }
+
+  async function boot(): Promise<void> {
+    if (state !== 'idle' || !SYNC_AVAILABLE || !hasAuthCookie()) return
+    state = 'loading'
+    if (useSync.getState().phase === 'signed-out') useSync.setState({ phase: 'starting' })
+    let engine: Engine
+    try {
+      const fresh = attempt > 0 ? retryUrl(lastError, attempt) : undefined
+      engine = fresh ? await loadUrl(fresh) : await load()
+    } catch (e) {
+      // Usually offline. Never keep the rejected promise: the next online/focus event imports again.
+      if (attempt === 0) lastError = e
+      attempt++
+      state = 'idle'
+      useSync.setState({ phase: 'offline' })
+      listen(true)
+      return
+    }
+    state = 'started'
+    listen(false)
+    await engine.start()
+  }
+
+  return boot
+}
+
+export const startSync = createBoot(() => import('./engine'))

@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { allDone, ownShareOf, useData } from '../src/store/data'
 import { migrate, SCHEMA_VERSION, TOMBSTONE_TTL_MS, type PersistedData, type Task } from '../src/store/schema'
 import { applyRows, localItems, pendingItems, type RemoteRow } from '../src/sync/merge'
@@ -76,6 +76,21 @@ describe('store edits for sync', () => {
     expect(s().tombstones[`task:${id}`]).toBeUndefined()
   })
 
+  it('edits and deletes in the same millisecond still count as newer', () => {
+    vi.useFakeTimers({ now: 5_000 })
+    try {
+      const id = s().addTask({ title: 'x' })
+      s().updateTask(id, { title: 'y' })
+      expect(s().tasks[0].updatedAt).toBe(5_001)
+      const prev = s().deleteTask(id)!
+      expect(s().tombstones[`task:${id}`]).toBe(5_002)
+      s().restoreTask(prev)
+      expect(s().tasks[0].updatedAt).toBe(5_003)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('deleting a list buries it and edits its tasks', () => {
     const l = s().addList('gym')
     s().addTask({ title: 'x', listId: l })
@@ -148,6 +163,29 @@ describe('merge', () => {
   it('pending = edit time differs from what was synced', () => {
     const items = localItems(state({ tasks: [task('a', 5), task('b', 6)] }), 'd')
     expect(pendingItems(items, { 'task:a': 5, 'task:b': 4 }).map((i) => i.id)).toEqual(['b'])
+  })
+
+  it('edits made while the engine was not loaded are pushed when it starts', () => {
+    // Last session pushed two tasks and recorded them (as the engine does in localStorage['nxt:sync']).
+    const a = s().addTask({ title: 'a' })
+    const b = s().addTask({ title: 'b' })
+    const keep = s().addTask({ title: 'unchanged' })
+    const synced = Object.fromEntries(localItems(s(), 'dev1').map((it) => [`${it.kind}:${it.id}`, it.updated_at]))
+    expect(pendingItems(localItems(s(), 'dev1'), synced)).toEqual([])
+
+    // Offline, no engine: edit one, delete one, add one, add a list.
+    const later = Date.now() + 1000
+    useData.setState({ tasks: s().tasks.map((t) => (t.id === a ? { ...t, title: 'a2', updatedAt: later } : t)) })
+    s().deleteTask(b)
+    const c = s().addTask({ title: 'c' })
+    const l = s().addList('new list')
+
+    // On start the engine diffs everything against what it recorded, not just changes it saw.
+    const pending = pendingItems(localItems(s(), 'dev1'), synced)
+    expect(pending.map((it) => `${it.kind}:${it.id}:${it.deleted}`).sort()).toEqual(
+      [`task:${a}:false`, `task:${b}:true`, `task:${c}:false`, `list:${l}:false`].sort(),
+    )
+    expect(pending.some((it) => it.id === keep)).toBe(false)
   })
 
   it('newer remote wins, older remote is ignored', () => {

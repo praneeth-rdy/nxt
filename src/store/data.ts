@@ -53,15 +53,19 @@ function initialOrder(tasks: Task[], t: NewTask): number {
 
 export const LIST_COLORS: ListColor[] = ['tangerine', 'lime', 'lilac', 'ink']
 
-/** Every edit stamps `updatedAt`, which sync uses to keep the newer copy. */
-const stamp = <T extends { updatedAt: number }>(x: T, patch: Partial<T> = {}): T => ({ ...x, ...patch, updatedAt: Date.now() })
+/** An edit time strictly after `prev`, so an edit in the same millisecond still counts as newer (sync keeps the newer copy). */
+const after = (...prev: (number | undefined)[]) => Math.max(Date.now(), ...prev.map((p) => (p ?? 0) + 1))
 
-/** Records deletions so they reach other devices when sync is on. */
-const bury = (tombstones: Record<string, number>, keys: string[]) => {
-  if (keys.length === 0) return tombstones
-  const now = Date.now()
+/** Every edit stamps `updatedAt`, which sync uses to keep the newer copy. */
+const stamp = <T extends { updatedAt: number }>(x: T, patch: Partial<T> = {}): T => ({ ...x, ...patch, updatedAt: after(x.updatedAt) })
+
+const keyed = (kind: 'task' | 'list', items: { id: string; updatedAt: number }[]): [string, number][] => items.map((x) => [`${kind}:${x.id}`, x.updatedAt])
+
+/** Records deletions so they reach other devices when sync is on. Each tombstone is newer than the copy it replaces. */
+const bury = (tombstones: Record<string, number>, gone: [key: string, updatedAt: number][]) => {
+  if (gone.length === 0) return tombstones
   const next = { ...tombstones }
-  for (const k of keys) next[k] = now
+  for (const [k, at] of gone) next[k] = after(at, tombstones[k])
   return next
 }
 const unbury = (tombstones: Record<string, number>, key: string) => {
@@ -168,14 +172,14 @@ export const useData = create<DataState>()(
       deleteTask: (id) => {
         const prev = get().tasks.find((t) => t.id === id)
         if (!prev) return prev
-        setState((s) => ({ tasks: s.tasks.filter((t) => t.id !== id), tombstones: bury(s.tombstones, [`task:${id}`]) }))
+        setState((s) => ({ tasks: s.tasks.filter((t) => t.id !== id), tombstones: bury(s.tombstones, keyed('task', [prev])) }))
         return prev
       },
 
       // Undo puts back an earlier copy, which is itself a new edit.
       restoreTask: (task) =>
         setState((s) => {
-          const t = stamp(task)
+          const t = { ...task, updatedAt: after(task.updatedAt, s.tasks.find((x) => x.id === task.id)?.updatedAt, s.tombstones[`task:${task.id}`]) }
           return {
             tasks: s.tasks.some((x) => x.id === task.id) ? s.tasks.map((x) => (x.id === task.id ? t : x)) : [...s.tasks, t],
             tombstones: unbury(s.tombstones, `task:${task.id}`),
@@ -211,9 +215,9 @@ export const useData = create<DataState>()(
 
       deleteList: (id) =>
         setState((s) => ({
+          tombstones: bury(s.tombstones, keyed('list', s.lists.filter((l) => l.id === id))),
           lists: s.lists.filter((l) => l.id !== id),
           tasks: s.tasks.map((t) => (t.listId === id ? stamp(t, { listId: undefined }) : t)),
-          tombstones: bury(s.tombstones, [`list:${id}`]),
         })),
 
       // Replacing everything is an edit to every item: what's gone becomes a tombstone, what's imported is stamped now.
@@ -223,12 +227,16 @@ export const useData = create<DataState>()(
         setState((s) => {
           const now = Date.now()
           const keep = new Set([...snap.tasks.map((t) => `task:${t.id}`), ...snap.lists.map((l) => `list:${l.id}`)])
-          const gone = [...s.tasks.map((t) => `task:${t.id}`), ...s.lists.map((l) => `list:${l.id}`)].filter((k) => !keep.has(k))
-          const tombstones = bury(s.tombstones, gone)
-          for (const k of keep) delete tombstones[k]
+          const local = new Map([...keyed('task', s.tasks), ...keyed('list', s.lists)])
+          const tombstones = bury(s.tombstones, [...local].filter(([k]) => !keep.has(k)))
+          const fresh = (k: string) => {
+            const at = after(local.get(k), s.tombstones[k])
+            delete tombstones[k]
+            return at
+          }
           return {
-            tasks: snap.tasks.map((t) => ({ ...t, updatedAt: now })),
-            lists: snap.lists.map((l) => ({ ...l, updatedAt: now })),
+            tasks: snap.tasks.map((t) => ({ ...t, updatedAt: fresh(`task:${t.id}`) })),
+            lists: snap.lists.map((l) => ({ ...l, updatedAt: fresh(`list:${l.id}`) })),
             doneLog: ownShareOf(snap.doneLog ?? {}, s.otherDoneLogs),
             doneLogUpdatedAt: now,
             tombstones,
@@ -239,7 +247,7 @@ export const useData = create<DataState>()(
       resetAll: () =>
         setState((s) => ({
           ...empty,
-          tombstones: bury(s.tombstones, [...s.tasks.map((t) => `task:${t.id}`), ...s.lists.map((l) => `list:${l.id}`)]),
+          tombstones: bury(s.tombstones, [...keyed('task', s.tasks), ...keyed('list', s.lists)]),
           doneLogUpdatedAt: Date.now(),
         })),
 
