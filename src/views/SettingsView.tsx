@@ -74,7 +74,7 @@ export function SettingsView() {
         <p className="-mt-1 pb-1 text-sm text-muted">
           {SYNC_AVAILABLE ? (
             <>
-              Signed out, your tasks, lists and streak stay in this browser and are never sent anywhere. If you sign in to sync, they are also stored with your account (
+              No account needed. Signed out, your tasks, lists and streak stay in this browser and are never sent anywhere. If you choose to sign in to sync, they are also stored with your account (
               <a className="underline underline-offset-2" href={PRIVACY_URL}>
                 privacy
               </a>

@@ -10,7 +10,7 @@
 
 ---
 
-nxt turns your to-do list into one big card: the next thing. Swipe right and it's done. Swipe left and it's saved for later. No wall of tasks and no guilt. It runs entirely in your browser with no account needed. If you want your tasks on more than one device, you can sign in to sync (optional).
+nxt turns your to-do list into one big card: the next thing. Swipe right and it's done. Swipe left and it's saved for later. No wall of tasks and no guilt. It runs entirely in your browser. No account needed: your data stays in this browser. If you want your tasks on more than one device, you can optionally sign in to sync.
 
 ## Features
 
@@ -24,7 +24,7 @@ nxt turns your to-do list into one big card: the next thing. Swipe right and it'
 - **⌘K command bar.** Jump to any view, list or task, or run an action.
 - **Light and dark themes** follow your system by default. Reduced motion is respected everywhere.
 - **Installable PWA** that works offline. Your data stays in `localStorage`, and you can export or import it as JSON.
-- **Optional sync.** Sign in from settings (via [auth.praneeth-rdy.com](https://auth.praneeth-rdy.com)) to keep tasks, lists, streak and settings in step across devices. Signed out, nothing changes and nothing is sent anywhere.
+- **Optional sync.** No account needed. If you want, sign in from settings (via [auth.praneeth-rdy.com](https://auth.praneeth-rdy.com)) to keep tasks, lists and your streak in step across devices. Settings like theme stay per device. Signed out, your data stays in this browser and nothing is sent anywhere.
 
 ### Keyboard
 

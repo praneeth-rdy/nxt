@@ -4,11 +4,9 @@
 import { createBrowserClient } from '@supabase/ssr'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { nanoid } from 'nanoid'
-import { resolvesDark } from '@/lib/theme'
 import { useData } from '@/store/data'
-import { useSettings } from '@/store/settings'
 import { cookieDomain, SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from './config'
-import { APP, applyRows, itemKey, localItems, pendingItems, type RemoteRow, type SettingsSnapshot, type SyncItem } from './merge'
+import { APP, applyRows, itemKey, localItems, pendingItems, type RemoteRow, type SyncItem } from './merge'
 import { useSync, type SyncPhase } from './status'
 
 const META_KEY = 'nxt:sync'
@@ -140,13 +138,8 @@ export async function start() {
     accountOk = true
   }
 
-  const settingsSnapshot = (): SettingsSnapshot => {
-    const s = useSettings.getState()
-    return { theme: s.theme, haptics: s.haptics, reduceMotion: s.reduceMotion, updatedAt: s.updatedAt }
-  }
-
   async function push(): Promise<number> {
-    const pending = pendingItems(localItems(useData.getState(), settingsSnapshot(), meta.deviceId), meta.synced)
+    const pending = pendingItems(localItems(useData.getState(), meta.deviceId), meta.synced)
     for (let i = 0; i < pending.length; i += BATCH) {
       const batch: SyncItem[] = pending.slice(i, i + BATCH)
       const rows = batch.map((it) => ({ user_id: userId, app: APP, kind: it.kind, id: it.id, data: it.data, deleted: it.deleted, updated_at: it.updated_at }))
@@ -171,16 +164,12 @@ export async function start() {
       if (error) throw error
       const list = (rows ?? []) as RemoteRow[]
       if (list.length) {
-        const result = applyRows(useData.getState(), settingsSnapshot(), list, meta.deviceId)
+        const result = applyRows(useData.getState(), list, meta.deviceId)
         // Record what is in step before writing the store, so the store change doesn't push it straight back.
         Object.assign(meta.synced, result.synced)
         for (const r of list) if (!meta.lastPulled || Date.parse(r.server_updated_at) > Date.parse(meta.lastPulled)) meta.lastPulled = r.server_updated_at
         writeMeta(meta)
         if (result.data) useData.getState().applySync(result.data)
-        if (result.settings) {
-          useSettings.setState(result.settings)
-          document.documentElement.classList.toggle('dark', resolvesDark(useSettings.getState().theme))
-        }
         count += list.length
       }
       if (list.length < PAGE) break
@@ -213,7 +202,7 @@ export async function start() {
       lastMarked = Date.now()
     }
     retryDelay = 30_000
-    set(pendingItems(localItems(useData.getState(), settingsSnapshot(), meta.deviceId), meta.synced).length ? 'syncing' : 'synced')
+    set(pendingItems(localItems(useData.getState(), meta.deviceId), meta.synced).length ? 'syncing' : 'synced')
   }
 
   /** Runs one sync at a time; a request during a run queues one more. */
@@ -248,7 +237,7 @@ export async function start() {
     if (!stopped && useSync.getState().phase === 'synced') set('syncing')
     pushTimer = setTimeout(() => void run(false), PUSH_DEBOUNCE_MS)
   }
-  cleanups.push(useData.subscribe(schedulePush), useSettings.subscribe(schedulePush), () => clearTimeout(pushTimer))
+  cleanups.push(useData.subscribe(schedulePush), () => clearTimeout(pushTimer))
 
   const onFocus = () => {
     if (document.visibilityState === 'visible' && Date.now() - lastPullAt > FOCUS_THROTTLE_MS) void run(true)

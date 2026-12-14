@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { allDone, useData } from '../src/store/data'
+import { allDone, ownShareOf, useData } from '../src/store/data'
 import { migrate, SCHEMA_VERSION, TOMBSTONE_TTL_MS, type PersistedData, type Task } from '../src/store/schema'
-import { applyRows, localItems, pendingItems, type RemoteRow, type SettingsSnapshot } from '../src/sync/merge'
+import { applyRows, localItems, pendingItems, type RemoteRow } from '../src/sync/merge'
 import { authCookieName, hasAuthCookie } from '../src/sync/config'
 import { todayKey } from '../src/lib/dates'
 
@@ -28,7 +28,6 @@ const state = (p: Partial<PersistedData> = {}): PersistedData => ({
   otherDoneLogs: {},
   ...p,
 })
-const settings: SettingsSnapshot = { theme: 'system', haptics: true, reduceMotion: false, updatedAt: 0 }
 const row = (p: Partial<RemoteRow> & Pick<RemoteRow, 'kind' | 'id' | 'updated_at'>): RemoteRow => ({
   data: null,
   deleted: false,
@@ -94,6 +93,21 @@ describe('store edits for sync', () => {
     expect(Object.keys(s().tombstones).sort()).toEqual([`task:${a}`, `task:${b}`].sort())
   })
 
+  it('importing a backup while synced never counts other devices twice', () => {
+    // Device B counts 2 on the 13th and 1 on the 14th. The backup was exported here, so its totals include B.
+    useData.setState({ otherDoneLogs: { devB: { '2026-12-13': 2, '2026-12-14': 1 } }, doneLog: { '2026-12-13': 1 } })
+    const backup = { version: 2, tasks: [], lists: [], doneLog: allDone(s()) }
+    expect(backup.doneLog).toEqual({ '2026-12-13': 3, '2026-12-14': 1 })
+    s().importData(backup)
+    expect(s().doneLog).toEqual({ '2026-12-13': 1 })
+    expect(s().otherDoneLogs.devB).toEqual({ '2026-12-13': 2, '2026-12-14': 1 })
+    expect(allDone(s())).toEqual({ '2026-12-13': 3, '2026-12-14': 1 })
+    // Signed out (no other devices) the backup becomes this browser's log as-is.
+    expect(ownShareOf({ '2026-12-13': 3 }, {})).toEqual({ '2026-12-13': 3 })
+    // Other devices' counts are never hidden, even when the backup has fewer.
+    expect(ownShareOf({ '2026-12-13': 1 }, { devB: { '2026-12-13': 2 } })).toEqual({})
+  })
+
   it('prunes old tombstones', () => {
     useData.setState({ tombstones: { 'task:old': 1, 'task:new': 10 + TOMBSTONE_TTL_MS } })
     s().pruneTombstones(20 + TOMBSTONE_TTL_MS)
@@ -114,28 +128,25 @@ describe('store edits for sync', () => {
 })
 
 describe('merge', () => {
-  it('lists local items, tombstones, own done log and changed settings', () => {
+  it('lists local items, tombstones and the own done log, never settings', () => {
     const items = localItems(
       state({ tasks: [task('t1', 5)], tombstones: { 'list:l9': 7 }, doneLog: { '2026-12-14': 1 }, doneLogUpdatedAt: 8 }),
-      { ...settings, theme: 'dark', updatedAt: 9 },
       'dev1',
     )
     expect(items.map((i) => [i.kind, i.id, i.deleted, i.updated_at])).toEqual([
       ['task', 't1', false, 5],
       ['list', 'l9', true, 7],
       ['done', 'dev1', false, 8],
-      ['settings', 'settings', false, 9],
     ])
-    expect(items[3].data).toEqual({ theme: 'dark', haptics: true, reduceMotion: false })
   })
 
   it('skips items the server would reject', () => {
-    const items = localItems(state({ tasks: [task('x'.repeat(65), 1), task('ok', 1, { notes: 'n'.repeat(1_000_001) })] }), settings, 'dev1')
+    const items = localItems(state({ tasks: [task('x'.repeat(65), 1), task('ok', 1, { notes: 'n'.repeat(1_000_001) })] }), 'dev1')
     expect(items).toEqual([])
   })
 
   it('pending = edit time differs from what was synced', () => {
-    const items = localItems(state({ tasks: [task('a', 5), task('b', 6)] }), settings, 'd')
+    const items = localItems(state({ tasks: [task('a', 5), task('b', 6)] }), 'd')
     expect(pendingItems(items, { 'task:a': 5, 'task:b': 4 }).map((i) => i.id)).toEqual(['b'])
   })
 
@@ -143,7 +154,6 @@ describe('merge', () => {
     const local = state({ tasks: [task('a', 10, { title: 'local a' }), task('b', 10, { title: 'local b' })] })
     const res = applyRows(
       local,
-      settings,
       [row({ kind: 'task', id: 'a', updated_at: 20, data: task('a', 20, { title: 'remote a' }) }), row({ kind: 'task', id: 'b', updated_at: 5, data: task('b', 5, { title: 'old b' }) })],
       'd',
     )
@@ -155,7 +165,6 @@ describe('merge', () => {
     const local = state({ tasks: [task('a', 10)], tombstones: { 'task:z': 50 } })
     const res = applyRows(
       local,
-      settings,
       [row({ kind: 'task', id: 'a', updated_at: 11, deleted: true }), row({ kind: 'task', id: 'z', updated_at: 40, data: task('z', 40) })],
       'd',
     )
@@ -164,7 +173,7 @@ describe('merge', () => {
   })
 
   it('a newer remote copy revives a locally deleted item', () => {
-    const res = applyRows(state({ tombstones: { 'task:a': 10 } }), settings, [row({ kind: 'task', id: 'a', updated_at: 12, data: task('a', 12) })], 'd')
+    const res = applyRows(state({ tombstones: { 'task:a': 10 } }), [row({ kind: 'task', id: 'a', updated_at: 12, data: task('a', 12) })], 'd')
     expect(res.data!.tasks!.map((t) => t.id)).toEqual(['a'])
     expect(res.data!.tombstones).toEqual({})
   })
@@ -172,7 +181,6 @@ describe('merge', () => {
   it('keeps the newest row per item within a batch and marks equal copies as synced', () => {
     const res = applyRows(
       state({ tasks: [task('same', 7)] }),
-      settings,
       [
         row({ kind: 'task', id: 'a', updated_at: 2, data: task('a', 2, { title: 'v2' }) }),
         row({ kind: 'task', id: 'a', updated_at: 3, data: task('a', 3, { title: 'v3' }) }),
@@ -187,7 +195,6 @@ describe('merge', () => {
   it('takes done logs from other devices only, and drops malformed rows', () => {
     const res = applyRows(
       state(),
-      settings,
       [
         row({ kind: 'done', id: 'me', updated_at: 1, data: { log: { '2026-12-14': 9 } } }),
         row({ kind: 'done', id: 'other', updated_at: 1, data: { log: { '2026-12-14': 2 } } }),
@@ -199,11 +206,9 @@ describe('merge', () => {
     expect(res.data).toEqual({ otherDoneLogs: { other: { '2026-12-14': 2 } } })
   })
 
-  it('applies newer settings only', () => {
-    const newer = applyRows(state(), { ...settings, updatedAt: 5 }, [row({ kind: 'settings', id: 'settings', updated_at: 6, data: { theme: 'dark', haptics: false, reduceMotion: 'x' } })], 'd')
-    expect(newer.settings).toEqual({ updatedAt: 6, theme: 'dark', haptics: false })
-    const older = applyRows(state(), { ...settings, updatedAt: 9 }, [row({ kind: 'settings', id: 'settings', updated_at: 6, data: { theme: 'dark' } })], 'd')
-    expect(older.settings).toBeUndefined()
+  it('ignores settings rows: settings stay per device', () => {
+    const res = applyRows(state(), [row({ kind: 'settings', id: 'settings', updated_at: 6, data: { theme: 'dark' } })], 'd')
+    expect(res).toEqual({ data: undefined, synced: {} })
   })
 })
 

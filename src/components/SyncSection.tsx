@@ -29,7 +29,7 @@ export function SyncSection() {
 
   if (phase === 'signed-out') {
     return (
-      <Row title="Sync" body="Sign in to keep your tasks in step across devices. Optional: nxt works fully without it.">
+      <Row title="Sync" body="Optional. Sign in to keep your tasks in step across devices. No account needed to use nxt.">
         <a className={linkButton} href={signInUrl()}>
           Sign in to sync
         </a>

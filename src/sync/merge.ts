@@ -2,7 +2,6 @@
 // No network and no Supabase here, so it is unit-tested directly (tests/sync.test.ts). See CLAUDE.md, "Sync".
 import type { DayKey } from '@/lib/dates'
 import type { List, PersistedData, Task } from '@/store/schema'
-import { SYNCED_SETTINGS, type ThemePref, type SyncedSettings } from '@/store/settings'
 
 export const APP = 'nxt'
 
@@ -11,9 +10,9 @@ export const APP = 'nxt'
  * - `task`     id = task id, data = the Task
  * - `list`     id = list id, data = the List
  * - `done`     id = device id, data = { log: { 'YYYY-MM-DD': count } }: one per browser, written only by it
- * - `settings` id = 'settings', data = { theme, haptics, reduceMotion }
+ * Settings (theme, haptics, reduce motion) stay per device and never sync.
  */
-export type Kind = 'task' | 'list' | 'done' | 'settings'
+export type Kind = 'task' | 'list' | 'done'
 
 export interface SyncItem {
   kind: string
@@ -28,8 +27,6 @@ export interface RemoteRow extends SyncItem {
   server_updated_at: string
 }
 
-export type SettingsSnapshot = SyncedSettings & { updatedAt: number }
-
 export const itemKey = (kind: string, id: string) => `${kind}:${id}`
 
 const KIND_RE = /^[a-z][a-z0-9_]{0,31}$/
@@ -40,7 +37,7 @@ export function isSendable(item: SyncItem): boolean {
 }
 
 /** Every local item as it would be stored remotely, including tombstones. */
-export function localItems(data: PersistedData, settings: SettingsSnapshot, deviceId: string): SyncItem[] {
+export function localItems(data: PersistedData, deviceId: string): SyncItem[] {
   const items: SyncItem[] = []
   for (const t of data.tasks) items.push({ kind: 'task', id: t.id, data: t, deleted: false, updated_at: t.updatedAt })
   for (const l of data.lists) items.push({ kind: 'list', id: l.id, data: l, deleted: false, updated_at: l.updatedAt })
@@ -49,10 +46,6 @@ export function localItems(data: PersistedData, settings: SettingsSnapshot, devi
     if (i > 0) items.push({ kind: k.slice(0, i), id: k.slice(i + 1), data: null, deleted: true, updated_at: at })
   }
   if (data.doneLogUpdatedAt > 0) items.push({ kind: 'done', id: deviceId, data: { log: data.doneLog }, deleted: false, updated_at: data.doneLogUpdatedAt })
-  if (settings.updatedAt > 0) {
-    const picked = Object.fromEntries(SYNCED_SETTINGS.map((k) => [k, settings[k]]))
-    items.push({ kind: 'settings', id: 'settings', data: picked, deleted: false, updated_at: settings.updatedAt })
-  }
   return items.filter(isSendable)
 }
 
@@ -64,7 +57,6 @@ export function pendingItems(items: SyncItem[], synced: Record<string, number>):
 export interface ApplyResult {
   /** Store patch, or undefined when nothing changed. */
   data?: Partial<PersistedData>
-  settings?: Partial<SettingsSnapshot>
   /** Keys now in step with the server (remote applied, or remote equal to local), with their edit time. */
   synced: Record<string, number>
 }
@@ -72,13 +64,12 @@ export interface ApplyResult {
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
 const validTask = (d: unknown): d is Task => isObj(d) && typeof d.title === 'string'
 const validList = (d: unknown): d is List => isObj(d) && typeof d.name === 'string'
-const THEMES: ThemePref[] = ['system', 'light', 'dark']
 
 /**
  * Fold pulled rows into local state. A row wins only when its `updated_at` is newer than the local copy
  * (the item itself or its tombstone). Rows for this device's own `done` log and unknown kinds are skipped.
  */
-export function applyRows(data: PersistedData, settings: SettingsSnapshot, rows: RemoteRow[], deviceId: string): ApplyResult {
+export function applyRows(data: PersistedData, rows: RemoteRow[], deviceId: string): ApplyResult {
   // Newest row per key wins within a batch.
   const latest = new Map<string, RemoteRow>()
   for (const r of rows) {
@@ -95,7 +86,6 @@ export function applyRows(data: PersistedData, settings: SettingsSnapshot, rows:
   let changedLists = false
   let changedTombs = false
   let changedDone = false
-  let settingsPatch: Partial<SettingsSnapshot> | undefined
   const synced: Record<string, number> = {}
 
   for (const [k, r] of latest) {
@@ -129,16 +119,6 @@ export function applyRows(data: PersistedData, settings: SettingsSnapshot, rows:
       if (r.deleted || !log) delete otherDoneLogs[r.id]
       else otherDoneLogs[r.id] = Object.fromEntries(Object.entries(log).filter(([, n]) => typeof n === 'number'))
       changedDone = true
-    } else if (r.kind === 'settings' && r.id === 'settings') {
-      if (r.updated_at < settings.updatedAt) continue
-      synced[k] = r.updated_at
-      if (r.updated_at === settings.updatedAt || r.deleted || !isObj(r.data)) continue
-      const d = r.data
-      const patch: Partial<SettingsSnapshot> = { updatedAt: r.updated_at }
-      if (THEMES.includes(d.theme as ThemePref)) patch.theme = d.theme as ThemePref
-      if (typeof d.haptics === 'boolean') patch.haptics = d.haptics
-      if (typeof d.reduceMotion === 'boolean') patch.reduceMotion = d.reduceMotion
-      settingsPatch = patch
     }
   }
 
@@ -147,5 +127,5 @@ export function applyRows(data: PersistedData, settings: SettingsSnapshot, rows:
   if (changedLists) patch.lists = [...lists.values()]
   if (changedTombs) patch.tombstones = tombstones
   if (changedDone) patch.otherDoneLogs = otherDoneLogs
-  return { data: Object.keys(patch).length ? patch : undefined, settings: settingsPatch, synced }
+  return { data: Object.keys(patch).length ? patch : undefined, synced }
 }

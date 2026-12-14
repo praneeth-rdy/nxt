@@ -73,6 +73,20 @@ const unbury = (tombstones: Record<string, number>, key: string) => {
 
 const othersOn = (others: Record<string, Record<DayKey, number>>, k: DayKey) => Object.values(others).reduce((n, log) => n + (log[k] ?? 0), 0)
 
+/**
+ * This browser's share of a total done log (e.g. from a backup), given what other synced devices already count.
+ * Per day it is what the total has beyond the others, never below 0: other devices' counts are never copied into
+ * this browser's log (they'd be counted twice), and their own counts are never hidden.
+ */
+export function ownShareOf(total: Record<DayKey, number>, others: Record<string, Record<DayKey, number>>): Record<DayKey, number> {
+  const own: Record<DayKey, number> = {}
+  for (const [k, n] of Object.entries(total)) {
+    const mine = n - othersOn(others, k)
+    if (mine > 0) own[k] = mine
+  }
+  return own
+}
+
 export const useData = create<DataState>()(
   persist(
     (setState, get) => ({
@@ -203,6 +217,8 @@ export const useData = create<DataState>()(
         })),
 
       // Replacing everything is an edit to every item: what's gone becomes a tombstone, what's imported is stamped now.
+      // A backup's done log is the full total (see exportSnapshot). Other synced devices keep their own counts, so only
+      // this browser's own log changes: it holds what the backup has beyond the others' counts (see ownShareOf).
       importData: (snap) =>
         setState((s) => {
           const now = Date.now()
@@ -213,9 +229,8 @@ export const useData = create<DataState>()(
           return {
             tasks: snap.tasks.map((t) => ({ ...t, updatedAt: now })),
             lists: snap.lists.map((l) => ({ ...l, updatedAt: now })),
-            doneLog: snap.doneLog ?? {},
+            doneLog: ownShareOf(snap.doneLog ?? {}, s.otherDoneLogs),
             doneLogUpdatedAt: now,
-            otherDoneLogs: {},
             tombstones,
             version: SCHEMA_VERSION,
           }
