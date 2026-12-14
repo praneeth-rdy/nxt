@@ -6,7 +6,7 @@
 export const SITE_NAME = 'nxt'
 export const HOME_TITLE = 'nxt · just the next thing. a to-do app, one task at a time'
 export const HOME_DESCRIPTION =
-  'nxt is a free to-do and planning app that shows one task at a time. Swipe right for done, left for later. Quick add in plain language, a week planner and daily streaks. No account, works offline.'
+  'nxt is a free to-do and planning app that shows one task at a time. Swipe right for done, left for later. Quick add in plain language, a week planner and daily streaks. No account needed, works offline.'
 
 export interface RouteMeta {
   /** Path relative to the base, without slashes. '' is home. */

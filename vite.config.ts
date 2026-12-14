@@ -40,7 +40,7 @@ const jsonLd = () =>
       'Plain-language quick add',
       'Week planner with drag and drop',
       'Daily streaks',
-      'Works offline, no account',
+      'Works offline, no account needed',
     ],
   })}</script>`
 
@@ -150,7 +150,12 @@ export default defineConfig({
       // Register the service worker with a deferred script so it never blocks first paint.
       injectRegister: 'script-defer',
       includeAssets: ['favicon.svg', 'favicon.ico', 'apple-touch-icon.png'],
-      workbox: { navigateFallback: 'index.html', globPatterns: ['**/*.{js,css,html,svg,woff2,png}'] },
+      workbox: {
+        navigateFallback: 'index.html',
+        globPatterns: ['**/*.{js,css,html,svg,woff2,png}'],
+        // The sync engine (Supabase client) is fetched only by signed-in people, so it isn't precached for everyone.
+        globIgnores: ['**/engine-*.js'],
+      },
       manifest: {
         id: BASE,
         name: 'nxt · just the next thing.',

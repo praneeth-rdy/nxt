@@ -5,10 +5,13 @@ import { Button } from '@/components/ui/Button'
 import { Sheet } from '@/components/ui/Sheet'
 import { Kbd } from '@/components/ui/Kbd'
 import { Lockup } from '@/components/brand/Logo'
+import { SyncSection } from '@/components/SyncSection'
 import { cn } from '@/lib/cn'
 import { setTheme } from '@/lib/theme'
 import { exportSnapshot, parseSnapshot, useData } from '@/store/data'
 import { useSettings, type ThemePref } from '@/store/settings'
+import { PRIVACY_URL, SYNC_AVAILABLE } from '@/sync/config'
+import { useSync } from '@/sync/status'
 
 // Settings deal with data, so the copy is plain: no slang here.
 export function SettingsView() {
@@ -16,6 +19,7 @@ export function SettingsView() {
   const importData = useData((st) => st.importData)
   const resetAll = useData((st) => st.resetAll)
   const file = useRef<HTMLInputElement>(null)
+  const signedIn = useSync((st) => st.phase !== 'signed-out')
   const [confirm, setConfirm] = useState<null | 'reset' | { kind: 'import'; data: ReturnType<typeof parseSnapshot> }>(null)
 
   const exportJson = () => {
@@ -67,7 +71,20 @@ export function SettingsView() {
         </Row>
 
         <h2 className="pt-6 pb-1 font-mono text-[11px] tracking-wider text-muted uppercase">your data</h2>
-        <p className="-mt-1 pb-1 text-sm text-muted">Your tasks, lists and streak are stored in this browser only and are never sent anywhere. The site counts visits with Google Analytics, which never sees your tasks. Export a backup to move your data to another device.</p>
+        <p className="-mt-1 pb-1 text-sm text-muted">
+          {SYNC_AVAILABLE ? (
+            <>
+              Signed out, your tasks, lists and streak stay in this browser and are never sent anywhere. If you sign in to sync, they are also stored with your account (
+              <a className="underline underline-offset-2" href={PRIVACY_URL}>
+                privacy
+              </a>
+              ). The site counts visits with Google Analytics, which never sees your tasks.
+            </>
+          ) : (
+            'Your tasks, lists and streak are stored in this browser only and are never sent anywhere. The site counts visits with Google Analytics, which never sees your tasks. Export a backup to move your data to another device.'
+          )}
+        </p>
+        <SyncSection />
         <Row title="Export" body="Download all tasks, lists and streak history as JSON.">
           <Button size="sm" onClick={exportJson}>
             Export
@@ -121,7 +138,9 @@ export function SettingsView() {
         title={confirm === 'reset' ? 'Delete all data?' : 'Replace your data?'}
         description={
           confirm === 'reset'
-            ? 'This removes every task, list and your streak history from this browser. It cannot be undone.'
+            ? signedIn
+              ? 'This removes every task, list and your streak history from this browser and from your synced devices. It cannot be undone.'
+              : 'This removes every task, list and your streak history from this browser. It cannot be undone.'
             : confirm && typeof confirm === 'object'
               ? `This replaces what's here with ${confirm.data.tasks.length} tasks and ${confirm.data.lists.length} lists from the file. It cannot be undone.`
               : undefined

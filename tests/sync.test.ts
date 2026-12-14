@@ -1,0 +1,222 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { allDone, useData } from '../src/store/data'
+import { migrate, SCHEMA_VERSION, TOMBSTONE_TTL_MS, type PersistedData, type Task } from '../src/store/schema'
+import { applyRows, localItems, pendingItems, type RemoteRow, type SettingsSnapshot } from '../src/sync/merge'
+import { authCookieName, hasAuthCookie } from '../src/sync/config'
+import { todayKey } from '../src/lib/dates'
+
+const s = () => useData.getState()
+beforeEach(() => useData.setState({ tasks: [], lists: [], doneLog: {}, tombstones: {}, doneLogUpdatedAt: 0, otherDoneLogs: {} }))
+
+const task = (id: string, updatedAt: number, extra: Partial<Task> = {}): Task => ({
+  id,
+  title: id,
+  priority: 0,
+  done: false,
+  order: 0,
+  createdAt: 1,
+  updatedAt,
+  ...extra,
+})
+const state = (p: Partial<PersistedData> = {}): PersistedData => ({
+  version: SCHEMA_VERSION,
+  tasks: [],
+  lists: [],
+  doneLog: {},
+  tombstones: {},
+  doneLogUpdatedAt: 0,
+  otherDoneLogs: {},
+  ...p,
+})
+const settings: SettingsSnapshot = { theme: 'system', haptics: true, reduceMotion: false, updatedAt: 0 }
+const row = (p: Partial<RemoteRow> & Pick<RemoteRow, 'kind' | 'id' | 'updated_at'>): RemoteRow => ({
+  data: null,
+  deleted: false,
+  server_updated_at: '2026-12-14T00:00:00Z',
+  ...p,
+})
+
+describe('migration v1 → v2', () => {
+  it('keeps every task and list and adds edit times and sync fields', () => {
+    const v1 = {
+      version: 1,
+      tasks: [
+        { id: 'a', title: 'a', priority: 0, done: false, order: 1, createdAt: 100, notes: 'keep me', listId: 'l1', day: '2026-12-14' },
+        { id: 'b', title: 'b', priority: 2, done: true, doneAt: 500, order: 2, createdAt: 200 },
+      ],
+      lists: [{ id: 'l1', name: 'gym', emoji: '💪', color: 'lime', order: 0 }],
+      doneLog: { '2026-12-13': 2 },
+    }
+    const out = migrate(v1, 1, 999)
+    expect(out.version).toBe(2)
+    expect(out.tasks).toEqual([
+      { ...v1.tasks[0], updatedAt: 100 },
+      { ...v1.tasks[1], updatedAt: 500 },
+    ])
+    expect(out.lists).toEqual([{ ...v1.lists[0], updatedAt: 999 }])
+    expect(out.doneLog).toEqual({ '2026-12-13': 2 })
+    expect(out).toMatchObject({ tombstones: {}, otherDoneLogs: {}, doneLogUpdatedAt: 999 })
+  })
+
+  it('handles empty or missing data', () => {
+    expect(migrate(undefined, 0, 5)).toMatchObject({ tasks: [], lists: [], tombstones: {}, doneLogUpdatedAt: 0, version: 2 })
+  })
+})
+
+describe('store edits for sync', () => {
+  it('stamps updatedAt on edits and leaves a tombstone on delete', () => {
+    const id = s().addTask({ title: 'x' })
+    const t0 = s().tasks[0].updatedAt
+    expect(t0).toBeGreaterThan(0)
+    s().updateTask(id, { title: 'y' })
+    expect(s().tasks[0].updatedAt).toBeGreaterThanOrEqual(t0)
+    const prev = s().deleteTask(id)!
+    expect(s().tasks).toHaveLength(0)
+    expect(s().tombstones[`task:${id}`]).toBeGreaterThan(0)
+    s().restoreTask(prev)
+    expect(s().tombstones[`task:${id}`]).toBeUndefined()
+  })
+
+  it('deleting a list buries it and edits its tasks', () => {
+    const l = s().addList('gym')
+    s().addTask({ title: 'x', listId: l })
+    s().deleteList(l)
+    expect(s().tombstones[`list:${l}`]).toBeGreaterThan(0)
+    expect(s().tasks[0].listId).toBeUndefined()
+  })
+
+  it('reset and import bury what disappears', () => {
+    const a = s().addTask({ title: 'a' })
+    const b = s().addTask({ title: 'b' })
+    s().importData({ version: 2, tasks: [{ ...s().tasks.find((t) => t.id === b)! }], lists: [], doneLog: {} })
+    expect(Object.keys(s().tombstones)).toEqual([`task:${a}`])
+    s().resetAll()
+    expect(Object.keys(s().tombstones).sort()).toEqual([`task:${a}`, `task:${b}`].sort())
+  })
+
+  it('prunes old tombstones', () => {
+    useData.setState({ tombstones: { 'task:old': 1, 'task:new': 10 + TOMBSTONE_TTL_MS } })
+    s().pruneTombstones(20 + TOMBSTONE_TTL_MS)
+    expect(Object.keys(s().tombstones)).toEqual(['task:new'])
+  })
+
+  it('streak counts other devices, and undo here can cancel a done there', () => {
+    const today = todayKey()
+    useData.setState({ otherDoneLogs: { dev2: { [today]: 1 } } })
+    const id = s().addTask({ title: 'x' })
+    useData.setState({ tasks: s().tasks.map((t) => ({ ...t, done: true, doneAt: Date.now() })) })
+    s().uncompleteTask(id)
+    expect(s().doneLog[today]).toBe(-1)
+    expect(allDone(s())[today]).toBeUndefined()
+    s().completeTask(id)
+    expect(allDone(s())[today]).toBe(1)
+  })
+})
+
+describe('merge', () => {
+  it('lists local items, tombstones, own done log and changed settings', () => {
+    const items = localItems(
+      state({ tasks: [task('t1', 5)], tombstones: { 'list:l9': 7 }, doneLog: { '2026-12-14': 1 }, doneLogUpdatedAt: 8 }),
+      { ...settings, theme: 'dark', updatedAt: 9 },
+      'dev1',
+    )
+    expect(items.map((i) => [i.kind, i.id, i.deleted, i.updated_at])).toEqual([
+      ['task', 't1', false, 5],
+      ['list', 'l9', true, 7],
+      ['done', 'dev1', false, 8],
+      ['settings', 'settings', false, 9],
+    ])
+    expect(items[3].data).toEqual({ theme: 'dark', haptics: true, reduceMotion: false })
+  })
+
+  it('skips items the server would reject', () => {
+    const items = localItems(state({ tasks: [task('x'.repeat(65), 1), task('ok', 1, { notes: 'n'.repeat(1_000_001) })] }), settings, 'dev1')
+    expect(items).toEqual([])
+  })
+
+  it('pending = edit time differs from what was synced', () => {
+    const items = localItems(state({ tasks: [task('a', 5), task('b', 6)] }), settings, 'd')
+    expect(pendingItems(items, { 'task:a': 5, 'task:b': 4 }).map((i) => i.id)).toEqual(['b'])
+  })
+
+  it('newer remote wins, older remote is ignored', () => {
+    const local = state({ tasks: [task('a', 10, { title: 'local a' }), task('b', 10, { title: 'local b' })] })
+    const res = applyRows(
+      local,
+      settings,
+      [row({ kind: 'task', id: 'a', updated_at: 20, data: task('a', 20, { title: 'remote a' }) }), row({ kind: 'task', id: 'b', updated_at: 5, data: task('b', 5, { title: 'old b' }) })],
+      'd',
+    )
+    expect(res.data!.tasks!.map((t) => t.title)).toEqual(['remote a', 'local b'])
+    expect(res.synced).toEqual({ 'task:a': 20 })
+  })
+
+  it('applies remote tombstones and respects local ones', () => {
+    const local = state({ tasks: [task('a', 10)], tombstones: { 'task:z': 50 } })
+    const res = applyRows(
+      local,
+      settings,
+      [row({ kind: 'task', id: 'a', updated_at: 11, deleted: true }), row({ kind: 'task', id: 'z', updated_at: 40, data: task('z', 40) })],
+      'd',
+    )
+    expect(res.data!.tasks).toEqual([])
+    expect(res.data!.tombstones).toEqual({ 'task:z': 50, 'task:a': 11 })
+  })
+
+  it('a newer remote copy revives a locally deleted item', () => {
+    const res = applyRows(state({ tombstones: { 'task:a': 10 } }), settings, [row({ kind: 'task', id: 'a', updated_at: 12, data: task('a', 12) })], 'd')
+    expect(res.data!.tasks!.map((t) => t.id)).toEqual(['a'])
+    expect(res.data!.tombstones).toEqual({})
+  })
+
+  it('keeps the newest row per item within a batch and marks equal copies as synced', () => {
+    const res = applyRows(
+      state({ tasks: [task('same', 7)] }),
+      settings,
+      [
+        row({ kind: 'task', id: 'a', updated_at: 2, data: task('a', 2, { title: 'v2' }) }),
+        row({ kind: 'task', id: 'a', updated_at: 3, data: task('a', 3, { title: 'v3' }) }),
+        row({ kind: 'task', id: 'same', updated_at: 7, data: task('same', 7) }),
+      ],
+      'd',
+    )
+    expect(res.data!.tasks!.find((t) => t.id === 'a')!.title).toBe('v3')
+    expect(res.synced).toEqual({ 'task:a': 3, 'task:same': 7 })
+  })
+
+  it('takes done logs from other devices only, and drops malformed rows', () => {
+    const res = applyRows(
+      state(),
+      settings,
+      [
+        row({ kind: 'done', id: 'me', updated_at: 1, data: { log: { '2026-12-14': 9 } } }),
+        row({ kind: 'done', id: 'other', updated_at: 1, data: { log: { '2026-12-14': 2 } } }),
+        row({ kind: 'task', id: 'bad', updated_at: 1, data: { nope: true } }),
+        row({ kind: 'future_kind', id: 'x', updated_at: 1 }),
+      ],
+      'me',
+    )
+    expect(res.data).toEqual({ otherDoneLogs: { other: { '2026-12-14': 2 } } })
+  })
+
+  it('applies newer settings only', () => {
+    const newer = applyRows(state(), { ...settings, updatedAt: 5 }, [row({ kind: 'settings', id: 'settings', updated_at: 6, data: { theme: 'dark', haptics: false, reduceMotion: 'x' } })], 'd')
+    expect(newer.settings).toEqual({ updatedAt: 6, theme: 'dark', haptics: false })
+    const older = applyRows(state(), { ...settings, updatedAt: 9 }, [row({ kind: 'settings', id: 'settings', updated_at: 6, data: { theme: 'dark' } })], 'd')
+    expect(older.settings).toBeUndefined()
+  })
+})
+
+describe('auth cookie check', () => {
+  const url = 'https://hmvxrfhmjyzmqrkxyphv.supabase.co'
+  it('derives the cookie name from the project URL', () => {
+    expect(authCookieName(url)).toBe('sb-hmvxrfhmjyzmqrkxyphv-auth-token')
+  })
+  it('finds whole and chunked session cookies only', () => {
+    expect(hasAuthCookie('a=1; sb-hmvxrfhmjyzmqrkxyphv-auth-token=base64-xyz', url)).toBe(true)
+    expect(hasAuthCookie('sb-hmvxrfhmjyzmqrkxyphv-auth-token.0=base64-x; sb-hmvxrfhmjyzmqrkxyphv-auth-token.1=y', url)).toBe(true)
+    expect(hasAuthCookie('sb-hmvxrfhmjyzmqrkxyphv-auth-token-code-verifier=z; other=1', url)).toBe(false)
+    expect(hasAuthCookie('', url)).toBe(false)
+    expect(hasAuthCookie('sb-x-auth-token=1', '')).toBe(false)
+  })
+})

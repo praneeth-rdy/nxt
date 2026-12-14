@@ -10,7 +10,7 @@
 
 ---
 
-nxt turns your to-do list into one big card: the next thing. Swipe right and it's done. Swipe left and it's saved for later. No wall of tasks and no guilt. It runs entirely in your browser, with no account and no backend.
+nxt turns your to-do list into one big card: the next thing. Swipe right and it's done. Swipe left and it's saved for later. No wall of tasks and no guilt. It runs entirely in your browser with no account needed. If you want your tasks on more than one device, you can sign in to sync (optional).
 
 ## Features
 
@@ -24,6 +24,7 @@ nxt turns your to-do list into one big card: the next thing. Swipe right and it'
 - **⌘K command bar.** Jump to any view, list or task, or run an action.
 - **Light and dark themes** follow your system by default. Reduced motion is respected everywhere.
 - **Installable PWA** that works offline. Your data stays in `localStorage`, and you can export or import it as JSON.
+- **Optional sync.** Sign in from settings (via [auth.praneeth-rdy.com](https://auth.praneeth-rdy.com)) to keep tasks, lists, streak and settings in step across devices. Signed out, nothing changes and nothing is sent anywhere.
 
 ### Keyboard
 
@@ -45,6 +46,7 @@ brand/            brand book, logos, icons, animations, tokens (source of truth)
 scripts/          sync-brand.mjs copies favicons and the OG card into public/
 src/lib/          quick-add parser, dates, streak, voice copy, actions
 src/store/        persisted data store, schema and migrations, selectors, UI state
+src/sync/         optional account sync: cookie check, lazy Supabase engine, pure merge logic
 src/components/   brand pieces, task row and sheet, quick add, command bar, shell
 src/views/        next, today, later, lists, week, streak, settings, onboarding
 tests/            unit tests (Vitest)
@@ -57,6 +59,7 @@ Requires Node 24.
 
 ```sh
 npm install
+cp .env.example .env.local   # optional: Supabase URL and publishable key for sync; without them sync is hidden
 npm run dev          # http://localhost:5173/
 npm run typecheck
 npm test             # unit tests
@@ -75,7 +78,9 @@ The Playwright config uses your installed Chrome (`channel: 'chrome'`). To use P
 
 The app is served at the root of https://nxt.praneeth-rdy.com: `public/CNAME` sets the domain and `public/robots.txt` points crawlers at the sitemap. Old `praneeth-rdy.com/nxt/` links redirect there. URLs are plain paths (`/week`), with no `#`. Pages has no rewrite rules, so the build also ships the app shell as `404.html`, and deep links survive a refresh. To host it elsewhere, set `SITE_URL` (Open Graph tags need absolute URLs), `BASE_PATH` if it lives under a path, and change `public/CNAME`.
 
-Production builds include Google Analytics 4 (`G-W2YS7LTNCZ`) for page views. Tasks never leave the browser. Set `GA_ID=` (empty) to build without it, or `GA_ID=G-…` to use your own property; dev builds and e2e runs don't load it.
+The build reads `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (repo secrets in CI) for optional sync. Without them it still builds, and the sync UI is hidden.
+
+Production builds include Google Analytics 4 (`G-W2YS7LTNCZ`) for page views. Tasks never leave the browser unless you sign in to sync. Set `GA_ID=` (empty) to build without it, or `GA_ID=G-…` to use your own property; dev builds and e2e runs don't load it.
 
 ## Brand
 

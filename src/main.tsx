@@ -3,6 +3,7 @@ import { createRoot } from 'react-dom/client'
 import { createBrowserRouter, RouterProvider } from 'react-router'
 import { App } from './App'
 import { NextView } from '@/views/NextView'
+import { startSync } from '@/sync/boot'
 import './styles/globals.css'
 
 const router = createBrowserRouter(
@@ -30,6 +31,9 @@ createRoot(document.getElementById('root')!).render(
     <RouterProvider router={router} />
   </StrictMode>,
 )
+
+// Optional account sync: does nothing (and makes no request) unless the person signed in on auth.praneeth-rdy.com.
+startSync()
 
 // Let the splash animation finish (the logo build lands at ~1.4s and holds a beat; the intro takes ~0.5s), then fade it out.
 declare global {
