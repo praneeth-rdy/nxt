@@ -10,3 +10,7 @@ public/*
 test-results
 playwright-report
 tsconfig.tsbuildinfo
+# Env files (Supabase URL and publishable key for local dev); only the example is committed
+.env
+.env.*
+!.env.example

@@ -31,6 +31,10 @@ jobs:
       - run: npm test
       # Served at the root of nxt.praneeth-rdy.com (public/CNAME), so no BASE_PATH
       - run: npm run build
+        env:
+          # Optional account sync; the publishable key is public by design (RLS protects the data). Missing = sync hidden.
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.VITE_SUPABASE_PUBLISHABLE_KEY }}
       - name: Publish dist/ to the build branch
         id: export
         uses: praneeth-rdy/static-build-export-action@main
