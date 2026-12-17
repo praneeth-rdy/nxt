@@ -155,6 +155,12 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,svg,woff2,png}'],
         // The sync engine (Supabase client) is fetched only by signed-in people, so it isn't precached for everyone.
         globIgnores: ['**/engine-*.js'],
+        // New versions apply on the next reload: the new worker takes over as soon as it's installed
+        // instead of waiting for every tab to close. src/main.tsx reloads once if an open old page
+        // then can't load one of its own files.
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
       },
       manifest: {
         id: BASE,

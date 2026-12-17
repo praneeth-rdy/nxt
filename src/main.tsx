@@ -4,6 +4,7 @@ import { createBrowserRouter, RouterProvider } from 'react-router'
 import { App } from './App'
 import { NextView } from '@/views/NextView'
 import { startSync } from '@/sync/boot'
+import { reloadOnStaleChunks } from '@/lib/staleChunks'
 import './styles/globals.css'
 
 const router = createBrowserRouter(
@@ -25,6 +26,8 @@ const router = createBrowserRouter(
   ],
   { basename: import.meta.env.BASE_URL.replace(/\/$/, '') || '/' },
 )
+
+reloadOnStaleChunks()
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
