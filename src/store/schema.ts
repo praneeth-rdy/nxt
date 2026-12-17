@@ -52,11 +52,18 @@ export interface SyncFields {
   doneLogUpdatedAt: number
   /** Done counts finished on other synced devices, by device id. The streak adds them to `doneLog`. */
   otherDoneLogs: Record<string, Record<DayKey, number>>
+  /**
+   * Done counts that came from an imported backup. They can't be told apart by device, so they are never added on
+   * top of synced counts: per day the streak takes the larger of the two (see `allDone`).
+   */
+  importedDone: Record<DayKey, number>
+  /** `importedDone` of other synced devices, by device id. */
+  otherImportedDone: Record<string, Record<DayKey, number>>
 }
 
 export type PersistedData = DataSnapshot & SyncFields
 
-export const SCHEMA_VERSION = 2
+export const SCHEMA_VERSION = 3
 
 /** Tombstones older than this are dropped on load; by then every synced device has seen them. */
 export const TOMBSTONE_TTL_MS = 90 * 24 * 3600_000
@@ -72,6 +79,11 @@ export function migrate(persisted: unknown, fromVersion: number, now: number = D
     data.tombstones = data.tombstones ?? {}
     data.doneLogUpdatedAt = data.doneLogUpdatedAt ?? (Object.keys(data.doneLog ?? {}).length ? now : 0)
     data.otherDoneLogs = data.otherDoneLogs ?? {}
+  }
+  if (fromVersion < 3) {
+    // v3: imported done counts kept apart from this browser's own, so they never double-count with synced devices.
+    data.importedDone = data.importedDone ?? {}
+    data.otherImportedDone = data.otherImportedDone ?? {}
   }
   data.version = SCHEMA_VERSION
   return data

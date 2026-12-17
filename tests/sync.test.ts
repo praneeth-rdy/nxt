@@ -1,12 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { allDone, ownShareOf, useData } from '../src/store/data'
+import { allDone, useData } from '../src/store/data'
 import { migrate, SCHEMA_VERSION, TOMBSTONE_TTL_MS, type PersistedData, type Task } from '../src/store/schema'
 import { applyRows, localItems, pendingItems, type RemoteRow } from '../src/sync/merge'
 import { authCookieName, hasAuthCookie } from '../src/sync/config'
 import { todayKey } from '../src/lib/dates'
 
 const s = () => useData.getState()
-beforeEach(() => useData.setState({ tasks: [], lists: [], doneLog: {}, tombstones: {}, doneLogUpdatedAt: 0, otherDoneLogs: {} }))
+beforeEach(() => useData.setState({ tasks: [], lists: [], doneLog: {}, tombstones: {}, doneLogUpdatedAt: 0, otherDoneLogs: {}, importedDone: {}, otherImportedDone: {} }))
 
 const task = (id: string, updatedAt: number, extra: Partial<Task> = {}): Task => ({
   id,
@@ -26,6 +26,8 @@ const state = (p: Partial<PersistedData> = {}): PersistedData => ({
   tombstones: {},
   doneLogUpdatedAt: 0,
   otherDoneLogs: {},
+  importedDone: {},
+  otherImportedDone: {},
   ...p,
 })
 const row = (p: Partial<RemoteRow> & Pick<RemoteRow, 'kind' | 'id' | 'updated_at'>): RemoteRow => ({
@@ -47,7 +49,7 @@ describe('migration v1 → v2', () => {
       doneLog: { '2026-12-13': 2 },
     }
     const out = migrate(v1, 1, 999)
-    expect(out.version).toBe(2)
+    expect(out.version).toBe(3)
     expect(out.tasks).toEqual([
       { ...v1.tasks[0], updatedAt: 100 },
       { ...v1.tasks[1], updatedAt: 500 },
@@ -58,7 +60,7 @@ describe('migration v1 → v2', () => {
   })
 
   it('handles empty or missing data', () => {
-    expect(migrate(undefined, 0, 5)).toMatchObject({ tasks: [], lists: [], tombstones: {}, doneLogUpdatedAt: 0, version: 2 })
+    expect(migrate(undefined, 0, 5)).toMatchObject({ tasks: [], lists: [], tombstones: {}, doneLogUpdatedAt: 0, importedDone: {}, otherImportedDone: {}, version: 3 })
   })
 })
 
@@ -111,16 +113,15 @@ describe('store edits for sync', () => {
   it('importing a backup while synced never counts other devices twice', () => {
     // Device B counts 2 on the 13th and 1 on the 14th. The backup was exported here, so its totals include B.
     useData.setState({ otherDoneLogs: { devB: { '2026-12-13': 2, '2026-12-14': 1 } }, doneLog: { '2026-12-13': 1 } })
-    const backup = { version: 2, tasks: [], lists: [], doneLog: allDone(s()) }
+    const backup = { version: 3, tasks: [], lists: [], doneLog: allDone(s()) }
     expect(backup.doneLog).toEqual({ '2026-12-13': 3, '2026-12-14': 1 })
     s().importData(backup)
-    expect(s().doneLog).toEqual({ '2026-12-13': 1 })
-    expect(s().otherDoneLogs.devB).toEqual({ '2026-12-13': 2, '2026-12-14': 1 })
+    expect(s().doneLog).toEqual({})
+    expect(s().importedDone).toEqual({ '2026-12-13': 3, '2026-12-14': 1 })
     expect(allDone(s())).toEqual({ '2026-12-13': 3, '2026-12-14': 1 })
-    // Signed out (no other devices) the backup becomes this browser's log as-is.
-    expect(ownShareOf({ '2026-12-13': 3 }, {})).toEqual({ '2026-12-13': 3 })
-    // Other devices' counts are never hidden, even when the backup has fewer.
-    expect(ownShareOf({ '2026-12-13': 1 }, { devB: { '2026-12-13': 2 } })).toEqual({})
+    // Finishing something here after the import adds on top.
+    s().completeTask(s().addTask({ title: 'x' }), new Date(2026, 11, 14, 12))
+    expect(allDone(s())).toEqual({ '2026-12-13': 3, '2026-12-14': 2 })
   })
 
   it('prunes old tombstones', () => {
@@ -241,12 +242,48 @@ describe('merge', () => {
       ],
       'me',
     )
-    expect(res.data).toEqual({ otherDoneLogs: { other: { '2026-12-14': 2 } } })
+    expect(res.data).toEqual({ otherDoneLogs: { other: { '2026-12-14': 2 } }, otherImportedDone: {} })
   })
 
   it('ignores settings rows: settings stay per device', () => {
     const res = applyRows(state(), [row({ kind: 'settings', id: 'settings', updated_at: 6, data: { theme: 'dark' } })], 'd')
     expect(res).toEqual({ data: undefined, synced: {} })
+  })
+})
+
+describe('streak counts across devices and imports', () => {
+  const A = { '2026-12-10': 2, '2026-12-11': 1, '2026-12-12': 3 }
+
+  it('(a) import on a fresh browser, then sign in where the account has the original device: not doubled', () => {
+    // Fresh browser C imports a backup exported on device A.
+    s().importData({ version: 3, tasks: [], lists: [], doneLog: { ...A } })
+    expect(allDone(s())).toEqual(A)
+    // Signing in pulls A's own row. C pushes { log: {}, imported: A }.
+    const pulled = applyRows(s(), [row({ kind: 'done', id: 'devA', updated_at: 1, data: { log: A } })], 'devC')
+    s().applySync(pulled.data!)
+    expect(allDone(s())).toEqual(A)
+    // Device A sees C's row the same way.
+    const cRow = localItems(s(), 'devC').find((it) => it.kind === 'done')!
+    expect(cRow.data).toEqual({ log: {}, imported: A })
+    const onA = state({ doneLog: A })
+    const seenOnA = applyRows(onA, [row({ kind: 'done', id: 'devC', updated_at: 2, data: cRow.data })], 'devA')
+    expect(allDone({ ...onA, ...seenOnA.data })).toEqual(A)
+    // New dones on either device still add up.
+    s().completeTask(s().addTask({ title: 'x' }), new Date(2026, 11, 12, 12))
+    expect(allDone(s())['2026-12-12']).toBe(4)
+  })
+
+  it('(b) import with no overlap on the account keeps every day', () => {
+    s().importData({ version: 3, tasks: [], lists: [], doneLog: { ...A } })
+    const other = { '2026-12-14': 2, '2026-12-15': 1 }
+    s().applySync(applyRows(s(), [row({ kind: 'done', id: 'devE', updated_at: 1, data: { log: other } })], 'devC').data!)
+    expect(allDone(s())).toEqual({ ...A, ...other })
+  })
+
+  it('(c) two devices without imports simply add up', () => {
+    useData.setState({ doneLog: { '2026-12-10': 1, '2026-12-11': 2 } })
+    s().applySync(applyRows(s(), [row({ kind: 'done', id: 'devB', updated_at: 1, data: { log: { '2026-12-10': 3, '2026-12-12': 1 } } })], 'devA').data!)
+    expect(allDone(s())).toEqual({ '2026-12-10': 4, '2026-12-11': 2, '2026-12-12': 1 })
   })
 })
 

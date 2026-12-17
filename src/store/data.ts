@@ -34,7 +34,7 @@ interface DataState extends PersistedData {
   pruneTombstones: (now?: number) => void
 }
 
-const empty: PersistedData = { version: SCHEMA_VERSION, tasks: [], lists: [], doneLog: {}, tombstones: {}, doneLogUpdatedAt: 0, otherDoneLogs: {} }
+const empty: PersistedData = { version: SCHEMA_VERSION, tasks: [], lists: [], doneLog: {}, tombstones: {}, doneLogUpdatedAt: 0, otherDoneLogs: {}, importedDone: {}, otherImportedDone: {} }
 
 /** `floor` goes below 0 only when other synced devices counted that day, so an undo here can cancel a done from there. */
 const bump = (log: Record<DayKey, number>, k: DayKey, by: number, floor = 0) => {
@@ -77,20 +77,6 @@ const unbury = (tombstones: Record<string, number>, key: string) => {
 
 const othersOn = (others: Record<string, Record<DayKey, number>>, k: DayKey) => Object.values(others).reduce((n, log) => n + (log[k] ?? 0), 0)
 
-/**
- * This browser's share of a total done log (e.g. from a backup), given what other synced devices already count.
- * Per day it is what the total has beyond the others, never below 0: other devices' counts are never copied into
- * this browser's log (they'd be counted twice), and their own counts are never hidden.
- */
-export function ownShareOf(total: Record<DayKey, number>, others: Record<string, Record<DayKey, number>>): Record<DayKey, number> {
-  const own: Record<DayKey, number> = {}
-  for (const [k, n] of Object.entries(total)) {
-    const mine = n - othersOn(others, k)
-    if (mine > 0) own[k] = mine
-  }
-  return own
-}
-
 export const useData = create<DataState>()(
   persist(
     (setState, get) => ({
@@ -128,7 +114,7 @@ export const useData = create<DataState>()(
           const k = prev.doneAt ? dayKey(new Date(prev.doneAt)) : undefined
           return {
             tasks: s.tasks.map((t) => (t.id === id ? stamp(t, { done: false, doneAt: undefined }) : t)),
-            ...(k ? { doneLog: bump(s.doneLog, k, -1, -othersOn(s.otherDoneLogs, k)), doneLogUpdatedAt: Date.now() } : {}),
+            ...(k ? { doneLog: bump(s.doneLog, k, -1, -Math.max(othersOn(s.otherDoneLogs, k), s.importedDone[k] ?? 0)), doneLogUpdatedAt: Date.now() } : {}),
           }
         })
       },
@@ -221,8 +207,8 @@ export const useData = create<DataState>()(
         })),
 
       // Replacing everything is an edit to every item: what's gone becomes a tombstone, what's imported is stamped now.
-      // A backup's done log is the full total (see exportSnapshot). Other synced devices keep their own counts, so only
-      // this browser's own log changes: it holds what the backup has beyond the others' counts (see ownShareOf).
+      // A backup's done log is the full total across devices (see exportSnapshot). It goes in `importedDone`, not in this
+      // browser's own log, because the account may already hold the same days in other devices' rows (see allDone).
       importData: (snap) =>
         setState((s) => {
           const now = Date.now()
@@ -237,7 +223,8 @@ export const useData = create<DataState>()(
           return {
             tasks: snap.tasks.map((t) => ({ ...t, updatedAt: fresh(`task:${t.id}`) })),
             lists: snap.lists.map((l) => ({ ...l, updatedAt: fresh(`list:${l.id}`) })),
-            doneLog: ownShareOf(snap.doneLog ?? {}, s.otherDoneLogs),
+            doneLog: {},
+            importedDone: { ...(snap.doneLog ?? {}) },
             doneLogUpdatedAt: now,
             tombstones,
             version: SCHEMA_VERSION,
@@ -291,6 +278,8 @@ export const useData = create<DataState>()(
         tombstones: s.tombstones,
         doneLogUpdatedAt: s.doneLogUpdatedAt,
         otherDoneLogs: s.otherDoneLogs,
+        importedDone: s.importedDone,
+        otherImportedDone: s.otherImportedDone,
       }),
       onRehydrateStorage: () => (state) => state?.pruneTombstones(),
     },
@@ -302,13 +291,27 @@ export function exportSnapshot(): DataSnapshot {
   return { version: SCHEMA_VERSION, tasks, lists, doneLog: allDone(useData.getState()) }
 }
 
-/** Done counts per day across this browser and other synced devices (drives the streak). */
-export function allDone(s: Pick<PersistedData, 'doneLog' | 'otherDoneLogs'>): Record<DayKey, number> {
-  const others = Object.values(s.otherDoneLogs ?? {})
-  if (others.length === 0) return s.doneLog
-  const total: Record<DayKey, number> = { ...s.doneLog }
-  for (const log of others) for (const [k, n] of Object.entries(log)) total[k] = (total[k] ?? 0) + n
-  for (const k of Object.keys(total)) if (total[k] <= 0) delete total[k]
+type DoneState = Pick<PersistedData, 'doneLog' | 'otherDoneLogs' | 'importedDone' | 'otherImportedDone'>
+
+/**
+ * Done counts per day across this browser and other synced devices (drives the streak).
+ * Each device's own counts add up. Imported counts (from a backup) may repeat days the account already holds in
+ * another device's row, and can't be told apart, so per day the total is the larger of
+ * - the sum of every device's own counts, and
+ * - for each device with imported counts, its own counts plus its imported ones.
+ * That never counts a backed-up day twice and never drops a day only the backup has.
+ */
+export function allDone(s: DoneState): Record<DayKey, number> {
+  const owns = [s.doneLog, ...Object.values(s.otherDoneLogs ?? {})]
+  const imports: [Record<DayKey, number>, Record<DayKey, number>][] = [[s.doneLog, s.importedDone ?? {}]]
+  for (const [id, imported] of Object.entries(s.otherImportedDone ?? {})) imports.push([s.otherDoneLogs?.[id] ?? {}, imported])
+  const days = new Set([...owns.flatMap((l) => Object.keys(l)), ...imports.flatMap(([, i]) => Object.keys(i))])
+  const total: Record<DayKey, number> = {}
+  for (const k of days) {
+    let n = owns.reduce((sum, l) => sum + (l[k] ?? 0), 0)
+    for (const [own, imported] of imports) if (imported[k]) n = Math.max(n, (own[k] ?? 0) + imported[k])
+    if (n > 0) total[k] = n
+  }
   return total
 }
 
@@ -316,7 +319,9 @@ export function allDone(s: Pick<PersistedData, 'doneLog' | 'otherDoneLogs'>): Re
 export function useAllDone(): Record<DayKey, number> {
   const doneLog = useData((s) => s.doneLog)
   const otherDoneLogs = useData((s) => s.otherDoneLogs)
-  return useMemo(() => allDone({ doneLog, otherDoneLogs }), [doneLog, otherDoneLogs])
+  const importedDone = useData((s) => s.importedDone)
+  const otherImportedDone = useData((s) => s.otherImportedDone)
+  return useMemo(() => allDone({ doneLog, otherDoneLogs, importedDone, otherImportedDone }), [doneLog, otherDoneLogs, importedDone, otherImportedDone])
 }
 
 /** Light validation for imported JSON, so a bad file can't break the app. */

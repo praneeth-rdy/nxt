@@ -9,7 +9,8 @@ export const APP = 'nxt'
  * Item kinds in `sync_items` for app 'nxt':
  * - `task`     id = task id, data = the Task
  * - `list`     id = list id, data = the List
- * - `done`     id = device id, data = { log: { 'YYYY-MM-DD': count } }: one per browser, written only by it
+ * - `done`     id = device id, data = { log, imported } (each { 'YYYY-MM-DD': count }): one per browser, written only by it;
+ *              `imported` holds counts from an imported backup (see allDone in src/store/data.ts)
  * Settings (theme, haptics, reduce motion) stay per device and never sync.
  */
 export type Kind = 'task' | 'list' | 'done'
@@ -45,7 +46,7 @@ export function localItems(data: PersistedData, deviceId: string): SyncItem[] {
     const i = k.indexOf(':')
     if (i > 0) items.push({ kind: k.slice(0, i), id: k.slice(i + 1), data: null, deleted: true, updated_at: at })
   }
-  if (data.doneLogUpdatedAt > 0) items.push({ kind: 'done', id: deviceId, data: { log: data.doneLog }, deleted: false, updated_at: data.doneLogUpdatedAt })
+  if (data.doneLogUpdatedAt > 0) items.push({ kind: 'done', id: deviceId, data: { log: data.doneLog, imported: data.importedDone ?? {} }, deleted: false, updated_at: data.doneLogUpdatedAt })
   return items.filter(isSendable)
 }
 
@@ -82,6 +83,7 @@ export function applyRows(data: PersistedData, rows: RemoteRow[], deviceId: stri
   const lists = new Map(data.lists.map((l) => [l.id, l]))
   const tombstones = { ...data.tombstones }
   const otherDoneLogs = { ...data.otherDoneLogs }
+  const otherImportedDone = { ...data.otherImportedDone }
   let changedTasks = false
   let changedLists = false
   let changedTombs = false
@@ -115,9 +117,13 @@ export function applyRows(data: PersistedData, rows: RemoteRow[], deviceId: stri
     } else if (r.kind === 'done') {
       if (r.id === deviceId) continue
       synced[k] = r.updated_at
-      const log = isObj(r.data) && isObj(r.data.log) ? (r.data.log as Record<DayKey, number>) : undefined
+      const counts = (x: unknown) => (isObj(x) ? Object.fromEntries(Object.entries(x).filter(([, n]) => typeof n === 'number')) as Record<DayKey, number> : undefined)
+      const log = isObj(r.data) ? counts(r.data.log) : undefined
+      const imported = isObj(r.data) ? counts(r.data.imported) : undefined
       if (r.deleted || !log) delete otherDoneLogs[r.id]
-      else otherDoneLogs[r.id] = Object.fromEntries(Object.entries(log).filter(([, n]) => typeof n === 'number'))
+      else otherDoneLogs[r.id] = log
+      if (r.deleted || !imported || Object.keys(imported).length === 0) delete otherImportedDone[r.id]
+      else otherImportedDone[r.id] = imported
       changedDone = true
     }
   }
@@ -126,6 +132,9 @@ export function applyRows(data: PersistedData, rows: RemoteRow[], deviceId: stri
   if (changedTasks) patch.tasks = [...tasks.values()]
   if (changedLists) patch.lists = [...lists.values()]
   if (changedTombs) patch.tombstones = tombstones
-  if (changedDone) patch.otherDoneLogs = otherDoneLogs
+  if (changedDone) {
+    patch.otherDoneLogs = otherDoneLogs
+    patch.otherImportedDone = otherImportedDone
+  }
   return { data: Object.keys(patch).length ? patch : undefined, synced }
 }
