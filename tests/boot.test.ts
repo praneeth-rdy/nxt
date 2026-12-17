@@ -20,8 +20,10 @@ describe('sync boot', () => {
     const load = vi.fn().mockRejectedValueOnce(offlineError)
     const loadUrl = vi.fn().mockRejectedValueOnce(offlineError).mockResolvedValue({ start })
     const boot = createBoot(load, loadUrl)
+    const onLine = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
 
     await boot()
+    onLine.mockRestore()
     expect(load).toHaveBeenCalledTimes(1)
     expect(start).not.toHaveBeenCalled()
     expect(useSync.getState().phase).toBe('offline')
@@ -53,5 +55,27 @@ describe('sync boot', () => {
     const load = vi.fn()
     await createBoot(load)()
     expect(load).not.toHaveBeenCalled()
+  })
+
+  it('online, a failed import of an old cached copy reloads into the new version instead of showing offline', async () => {
+    const { createBoot } = await import('../src/sync/boot')
+    const { useSync } = await import('../src/sync/status')
+    useSync.setState({ phase: 'signed-out' })
+    const gone = new TypeError('Failed to fetch dynamically imported module: https://nxt.example/assets/engine-old.js')
+    const recover = vi.fn(async () => true)
+    const boot = createBoot(vi.fn().mockRejectedValue(gone), vi.fn(), recover)
+
+    await boot()
+    expect(recover).toHaveBeenCalledTimes(1)
+    expect(useSync.getState().phase).toBe('starting')
+  })
+
+  it('online, when no newer version can take over, shows retrying, not offline', async () => {
+    const { createBoot } = await import('../src/sync/boot')
+    const { useSync } = await import('../src/sync/status')
+    const boot = createBoot(vi.fn().mockRejectedValue(new Error('500')), vi.fn(), async () => false)
+
+    await boot()
+    expect(useSync.getState().phase).toBe('retrying')
   })
 })

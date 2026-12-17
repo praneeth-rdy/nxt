@@ -4,6 +4,7 @@
 // back or the tab regains focus. Sync isn't needed offline; local edits are pushed once the engine starts.
 import { hasAuthCookie, SYNC_AVAILABLE } from './config'
 import { useSync } from './status'
+import { clearStaleBuildFlag, recoverFromStaleBuild } from './staleBuild'
 
 type Engine = { start: () => Promise<void> }
 
@@ -13,7 +14,11 @@ function retryUrl(error: unknown, attempt: number): string | undefined {
   return url ? `${url}?retry=${attempt}` : undefined
 }
 
-export function createBoot(load: () => Promise<Engine>, loadUrl: (url: string) => Promise<Engine> = (u) => import(/* @vite-ignore */ u)) {
+export function createBoot(
+  load: () => Promise<Engine>,
+  loadUrl: (url: string) => Promise<Engine> = (u) => import(/* @vite-ignore */ u),
+  recover: () => Promise<boolean> = recoverFromStaleBuild,
+) {
   let state: 'idle' | 'loading' | 'started' = 'idle'
   let attempt = 0
   let lastError: unknown
@@ -38,15 +43,19 @@ export function createBoot(load: () => Promise<Engine>, loadUrl: (url: string) =
       const fresh = attempt > 0 ? retryUrl(lastError, attempt) : undefined
       engine = fresh ? await loadUrl(fresh) : await load()
     } catch (e) {
-      // Usually offline. Never keep the rejected promise: the next online/focus event imports again.
+      // Online, it's usually an old cached copy of nxt whose engine file a deploy replaced: reload into
+      // the new version. Offline, keep working locally. Never keep the rejected promise: the next
+      // online/focus event imports again.
       if (attempt === 0) lastError = e
       attempt++
       state = 'idle'
-      useSync.setState({ phase: 'offline' })
+      if (navigator.onLine && (await recover())) return
+      useSync.setState({ phase: navigator.onLine ? 'retrying' : 'offline' })
       listen(true)
       return
     }
     state = 'started'
+    clearStaleBuildFlag()
     listen(false)
     await engine.start()
   }
