@@ -37,3 +37,9 @@ export const formatTime = (t: string): string => {
 
 /** Hour at which "tonight" starts. */
 export const TONIGHT_HOUR = 18
+
+/** Weekdays Monday first, as `Date.getDay()` numbers (0 = Sunday). */
+export const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0] as const
+
+/** 0–6 (Sunday first, like `Date.getDay()`) → 'sun' … 'sat'. */
+export const weekdayLabel = (d: number): string => ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'][d] ?? ''

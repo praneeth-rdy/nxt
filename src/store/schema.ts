@@ -36,17 +36,54 @@ export interface List {
   updatedAt: number
 }
 
+/** Rules for a habit from `from` onward. Edits add a new rule from today, so past days keep the rules they had. */
+export interface HabitRule {
+  /** First day these rules apply to. */
+  from: DayKey
+  /** Times to do it on a normal day (at least 1). */
+  target: number
+  /** Exception weekdays, 0 = Sunday … 6 = Saturday. */
+  offDays: number[]
+  /** Minimum count on an exception day (0 = a rest day, always fine). Never above `target`. */
+  offMin: number
+}
+
+export interface Habit {
+  id: string
+  name: string
+  order: number
+  /** First tracked day. Resetting history moves it to that day; earlier days show blank. */
+  startDay: DayKey
+  /** Sorted by `from`; the first one starts on `startDay`. */
+  rules: HabitRule[]
+  createdAt: number
+  /** Last local edit (epoch ms). */
+  updatedAt: number
+}
+
+/** How many times a habit was done on one day. Keyed `<habitId>:<YYYY-MM-DD>` so sync merges per day. */
+export interface HabitDay {
+  count: number
+  /** Last local edit (epoch ms). */
+  updatedAt: number
+}
+
+export const habitDayKey = (habitId: string, day: DayKey) => `${habitId}:${day}`
+
 export interface DataSnapshot {
   version: number
   tasks: Task[]
   lists: List[]
   /** Number of tasks finished per day, kept even when tasks are deleted (drives the streak). */
   doneLog: Record<DayKey, number>
+  /** Optional so older backups (before habits) still import. */
+  habits?: Habit[]
+  habitDays?: Record<string, HabitDay>
 }
 
 /** Sync bookkeeping kept next to the data (see CLAUDE.md, "Sync"). Signed-out use never reads it. */
 export interface SyncFields {
-  /** Deleted tasks and lists, `task:<id>` / `list:<id>` → deletion time (epoch ms), so deletes can sync. */
+  /** Deleted items, `task:<id>` / `list:<id>` / `habit:<id>` / `habit_day:<habitId>:<day>` → deletion time (epoch ms), so deletes can sync. */
   tombstones: Record<string, number>
   /** When this browser's own `doneLog` last changed (epoch ms). */
   doneLogUpdatedAt: number
@@ -61,9 +98,9 @@ export interface SyncFields {
   otherImportedDone: Record<string, Record<DayKey, number>>
 }
 
-export type PersistedData = DataSnapshot & SyncFields
+export type PersistedData = Omit<DataSnapshot, 'habits' | 'habitDays'> & SyncFields & { habits: Habit[]; habitDays: Record<string, HabitDay> }
 
-export const SCHEMA_VERSION = 3
+export const SCHEMA_VERSION = 4
 
 /** Tombstones older than this are dropped on load; by then every synced device has seen them. */
 export const TOMBSTONE_TTL_MS = 90 * 24 * 3600_000
@@ -84,6 +121,11 @@ export function migrate(persisted: unknown, fromVersion: number, now: number = D
     // v3: imported done counts kept apart from this browser's own, so they never double-count with synced devices.
     data.importedDone = data.importedDone ?? {}
     data.otherImportedDone = data.otherImportedDone ?? {}
+  }
+  if (fromVersion < 4) {
+    // v4: habits and their per-day counts.
+    data.habits = data.habits ?? []
+    data.habitDays = data.habitDays ?? {}
   }
   data.version = SCHEMA_VERSION
   return data

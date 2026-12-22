@@ -4,9 +4,18 @@ import { persist, createJSONStorage } from 'zustand/middleware'
 import { nanoid } from 'nanoid'
 import { addDays, nextSaturday, set } from 'date-fns'
 import { addDayKey, dayKey, todayKey, TONIGHT_HOUR, type DayKey } from '@/lib/dates'
-import { migrate, SCHEMA_VERSION, TOMBSTONE_TTL_MS, type DataSnapshot, type List, type ListColor, type PersistedData, type Task } from './schema'
+import { addCounts, cleanRule, habitChecksByDay, isObj, validHabit, withRuleFrom } from '@/lib/habits'
+import { habitDayKey, migrate, SCHEMA_VERSION, TOMBSTONE_TTL_MS, type DataSnapshot, type Habit, type HabitDay, type HabitRule, type List, type ListColor, type PersistedData, type Task } from './schema'
 
 export type LaterOption = 'tonight' | 'tomorrow' | 'weekend' | 'nextweek' | 'someday'
+
+export type HabitRuleInput = Omit<HabitRule, 'from'>
+
+/** A removed habit with its history, for undo. */
+export interface RemovedHabit {
+  habit: Habit
+  days: Record<string, HabitDay>
+}
 
 export type NewTask = Partial<Omit<Task, 'id' | 'createdAt' | 'done' | 'order' | 'updatedAt'>> & { title: string }
 
@@ -25,6 +34,16 @@ interface DataState extends PersistedData {
   addList: (name: string, emoji?: string, color?: ListColor) => string
   updateList: (id: string, patch: Partial<List>) => void
   deleteList: (id: string) => void
+  addHabit: (name: string, rule: HabitRuleInput) => string
+  /** Renames; with `resetHistory` also clears every count and restarts the habit from today. */
+  renameHabit: (id: string, name: string, opts?: { resetHistory?: boolean }) => void
+  /** New target / exceptions from today on. Past days keep the rules they had. */
+  updateHabitRule: (id: string, rule: HabitRuleInput) => void
+  /** Adds `by` (+1 or −1) to a day's count, never below 0. */
+  checkHabit: (id: string, day: DayKey, by: number) => void
+  deleteHabit: (id: string) => RemovedHabit | undefined
+  restoreHabit: (removed: RemovedHabit) => void
+  reorderHabits: (ids: string[]) => void
   importData: (snapshot: DataSnapshot) => void
   resetAll: () => void
   seedSamples: () => void
@@ -34,7 +53,19 @@ interface DataState extends PersistedData {
   pruneTombstones: (now?: number) => void
 }
 
-const empty: PersistedData = { version: SCHEMA_VERSION, tasks: [], lists: [], doneLog: {}, tombstones: {}, doneLogUpdatedAt: 0, otherDoneLogs: {}, importedDone: {}, otherImportedDone: {} }
+const empty: PersistedData = {
+  version: SCHEMA_VERSION,
+  tasks: [],
+  lists: [],
+  doneLog: {},
+  tombstones: {},
+  doneLogUpdatedAt: 0,
+  otherDoneLogs: {},
+  importedDone: {},
+  otherImportedDone: {},
+  habits: [],
+  habitDays: {},
+}
 
 /** `floor` goes below 0 only when other synced devices counted that day, so an undo here can cancel a done from there. */
 const bump = (log: Record<DayKey, number>, k: DayKey, by: number, floor = 0) => {
@@ -59,7 +90,7 @@ const after = (...prev: (number | undefined)[]) => Math.max(Date.now(), ...prev.
 /** Every edit stamps `updatedAt`, which sync uses to keep the newer copy. */
 const stamp = <T extends { updatedAt: number }>(x: T, patch: Partial<T> = {}): T => ({ ...x, ...patch, updatedAt: after(x.updatedAt) })
 
-const keyed = (kind: 'task' | 'list', items: { id: string; updatedAt: number }[]): [string, number][] => items.map((x) => [`${kind}:${x.id}`, x.updatedAt])
+const keyed = (kind: 'task' | 'list' | 'habit', items: { id: string; updatedAt: number }[]): [string, number][] => items.map((x) => [`${kind}:${x.id}`, x.updatedAt])
 
 /** Records deletions so they reach other devices when sync is on. Each tombstone is newer than the copy it replaces. */
 const bury = (tombstones: Record<string, number>, gone: [key: string, updatedAt: number][]) => {
@@ -74,6 +105,15 @@ const unbury = (tombstones: Record<string, number>, key: string) => {
   delete next[key]
   return next
 }
+
+/** The habit's day entries as tombstone keys (`habit_day:<habitId>:<day>`) with their edit times. */
+const habitDayEntries = (habitDays: Record<string, HabitDay>, habitId: string): [string, number][] =>
+  Object.entries(habitDays)
+    .filter(([k]) => k.startsWith(`${habitId}:`))
+    .map(([k, d]) => [`habit_day:${k}`, d.updatedAt])
+
+const withoutHabitDays = (habitDays: Record<string, HabitDay>, habitId: string) =>
+  Object.fromEntries(Object.entries(habitDays).filter(([k]) => !k.startsWith(`${habitId}:`)))
 
 const othersOn = (others: Record<string, Record<DayKey, number>>, k: DayKey) => Object.values(others).reduce((n, log) => n + (log[k] ?? 0), 0)
 
@@ -206,14 +246,105 @@ export const useData = create<DataState>()(
           tasks: s.tasks.map((t) => (t.listId === id ? stamp(t, { listId: undefined }) : t)),
         })),
 
+      addHabit: (name, rule) => {
+        const id = nanoid(10)
+        const now = Date.now()
+        const today = todayKey()
+        setState((s) => ({
+          habits: [
+            ...s.habits,
+            { id, name: name.trim(), order: Math.max(-1, ...s.habits.map((h) => h.order)) + 1, startDay: today, rules: [cleanRule(rule, today)], createdAt: now, updatedAt: now },
+          ],
+        }))
+        return id
+      },
+
+      renameHabit: (id, name, opts) =>
+        setState((s) => {
+          const habit = s.habits.find((h) => h.id === id)
+          if (!habit) return {}
+          if (!opts?.resetHistory) return { habits: s.habits.map((h) => (h.id === id ? stamp(h, { name: name.trim() }) : h)) }
+          const today = todayKey()
+          const current = habit.rules[habit.rules.length - 1]
+          return {
+            habits: s.habits.map((h) => (h.id === id ? stamp(h, { name: name.trim(), startDay: today, rules: [{ ...current, from: today }] }) : h)),
+            habitDays: withoutHabitDays(s.habitDays, id),
+            tombstones: bury(s.tombstones, habitDayEntries(s.habitDays, id)),
+          }
+        }),
+
+      updateHabitRule: (id, rule) =>
+        setState((s) => ({ habits: s.habits.map((h) => (h.id === id ? stamp(h, { rules: withRuleFrom(h.rules, rule, todayKey()) }) : h)) })),
+
+      checkHabit: (id, day, by) =>
+        setState((s) => {
+          if (!s.habits.some((h) => h.id === id)) return {}
+          const k = habitDayKey(id, day)
+          const prev = s.habitDays[k]
+          const count = Math.max(0, (prev?.count ?? 0) + by)
+          if (count === (prev?.count ?? 0)) return {}
+          return {
+            habitDays: { ...s.habitDays, [k]: { count, updatedAt: after(prev?.updatedAt, s.tombstones[`habit_day:${k}`]) } },
+            tombstones: unbury(s.tombstones, `habit_day:${k}`),
+          }
+        }),
+
+      deleteHabit: (id) => {
+        const s = get()
+        const habit = s.habits.find((h) => h.id === id)
+        if (!habit) return undefined
+        const days = Object.fromEntries(Object.entries(s.habitDays).filter(([k]) => k.startsWith(`${id}:`)))
+        setState((st) => ({
+          habits: st.habits.filter((h) => h.id !== id),
+          habitDays: withoutHabitDays(st.habitDays, id),
+          tombstones: bury(st.tombstones, [...keyed('habit', [habit]), ...habitDayEntries(st.habitDays, id)]),
+        }))
+        return { habit, days }
+      },
+
+      // Undo puts the habit and its history back as new edits, newer than their tombstones.
+      restoreHabit: ({ habit, days }) =>
+        setState((s) => {
+          let tombstones = s.tombstones
+          const habitDays = { ...s.habitDays }
+          for (const [k, d] of Object.entries(days)) {
+            habitDays[k] = { ...d, updatedAt: after(d.updatedAt, s.habitDays[k]?.updatedAt, s.tombstones[`habit_day:${k}`]) }
+            tombstones = unbury(tombstones, `habit_day:${k}`)
+          }
+          const h = { ...habit, updatedAt: after(habit.updatedAt, s.tombstones[`habit:${habit.id}`]) }
+          return {
+            habits: s.habits.some((x) => x.id === habit.id) ? s.habits.map((x) => (x.id === habit.id ? h : x)) : [...s.habits, h],
+            habitDays,
+            tombstones: unbury(tombstones, `habit:${habit.id}`),
+          }
+        }),
+
+      reorderHabits: (ids) =>
+        setState((s) => {
+          const orderOf = new Map(ids.map((id, i) => [id, i]))
+          return { habits: s.habits.map((h) => (orderOf.has(h.id) && h.order !== orderOf.get(h.id) ? stamp(h, { order: orderOf.get(h.id)! }) : h)) }
+        }),
+
       // Replacing everything is an edit to every item: what's gone becomes a tombstone, what's imported is stamped now.
       // A backup's done log is the full total across devices (see exportSnapshot). It goes in `importedDone`, not in this
       // browser's own log, because the account may already hold the same days in other devices' rows (see allDone).
       importData: (snap) =>
         setState((s) => {
           const now = Date.now()
-          const keep = new Set([...snap.tasks.map((t) => `task:${t.id}`), ...snap.lists.map((l) => `list:${l.id}`)])
-          const local = new Map([...keyed('task', s.tasks), ...keyed('list', s.lists)])
+          const snapHabits = snap.habits ?? []
+          const snapDays = snap.habitDays ?? {}
+          const keep = new Set([
+            ...snap.tasks.map((t) => `task:${t.id}`),
+            ...snap.lists.map((l) => `list:${l.id}`),
+            ...snapHabits.map((h) => `habit:${h.id}`),
+            ...Object.keys(snapDays).map((k) => `habit_day:${k}`),
+          ])
+          const local = new Map([
+            ...keyed('task', s.tasks),
+            ...keyed('list', s.lists),
+            ...keyed('habit', s.habits),
+            ...Object.entries(s.habitDays).map(([k, d]): [string, number] => [`habit_day:${k}`, d.updatedAt]),
+          ])
           const tombstones = bury(s.tombstones, [...local].filter(([k]) => !keep.has(k)))
           const fresh = (k: string) => {
             const at = after(local.get(k), s.tombstones[k])
@@ -223,6 +354,8 @@ export const useData = create<DataState>()(
           return {
             tasks: snap.tasks.map((t) => ({ ...t, updatedAt: fresh(`task:${t.id}`) })),
             lists: snap.lists.map((l) => ({ ...l, updatedAt: fresh(`list:${l.id}`) })),
+            habits: snapHabits.map((h) => ({ ...h, updatedAt: fresh(`habit:${h.id}`) })),
+            habitDays: Object.fromEntries(Object.entries(snapDays).map(([k, d]) => [k, { count: d.count, updatedAt: fresh(`habit_day:${k}`) }])),
             doneLog: {},
             importedDone: { ...(snap.doneLog ?? {}) },
             doneLogUpdatedAt: now,
@@ -234,7 +367,12 @@ export const useData = create<DataState>()(
       resetAll: () =>
         setState((s) => ({
           ...empty,
-          tombstones: bury(s.tombstones, [...keyed('task', s.tasks), ...keyed('list', s.lists)]),
+          tombstones: bury(s.tombstones, [
+            ...keyed('task', s.tasks),
+            ...keyed('list', s.lists),
+            ...keyed('habit', s.habits),
+            ...s.habits.flatMap((h) => habitDayEntries(s.habitDays, h.id)),
+          ]),
           doneLogUpdatedAt: Date.now(),
         })),
 
@@ -280,6 +418,8 @@ export const useData = create<DataState>()(
         otherDoneLogs: s.otherDoneLogs,
         importedDone: s.importedDone,
         otherImportedDone: s.otherImportedDone,
+        habits: s.habits,
+        habitDays: s.habitDays,
       }),
       onRehydrateStorage: () => (state) => state?.pruneTombstones(),
     },
@@ -287,8 +427,9 @@ export const useData = create<DataState>()(
 )
 
 export function exportSnapshot(): DataSnapshot {
-  const { tasks, lists } = useData.getState()
-  return { version: SCHEMA_VERSION, tasks, lists, doneLog: allDone(useData.getState()) }
+  const { tasks, lists, habits, habitDays } = useData.getState()
+  // doneLog stays tasks-only: habit checks travel as habitDays, so they're never counted twice after an import.
+  return { version: SCHEMA_VERSION, tasks, lists, doneLog: allDone(useData.getState()), habits, habitDays }
 }
 
 type DoneState = Pick<PersistedData, 'doneLog' | 'otherDoneLogs' | 'importedDone' | 'otherImportedDone'>
@@ -324,6 +465,17 @@ export function useAllDone(): Record<DayKey, number> {
   return useMemo(() => allDone({ doneLog, otherDoneLogs, importedDone, otherImportedDone }), [doneLog, otherDoneLogs, importedDone, otherImportedDone])
 }
 
+/**
+ * Activity per day for the streak: tasks finished on every device plus habit checks.
+ * Every habit check counts, like finishing a task.
+ */
+export function useActivity(): Record<DayKey, number> {
+  const done = useAllDone()
+  const habits = useData((s) => s.habits)
+  const habitDays = useData((s) => s.habitDays)
+  return useMemo(() => addCounts(done, habitChecksByDay(habits, habitDays)), [done, habits, habitDays])
+}
+
 /** Light validation for imported JSON, so a bad file can't break the app. */
 export function parseSnapshot(raw: unknown): DataSnapshot {
   const o = raw as Partial<DataSnapshot>
@@ -332,5 +484,18 @@ export function parseSnapshot(raw: unknown): DataSnapshot {
   }
   const tasks = o.tasks.filter((t): t is Task => !!t && typeof t.id === 'string' && typeof t.title === 'string')
   const lists = o.lists.filter((l): l is List => !!l && typeof l.id === 'string' && typeof l.name === 'string')
-  return { version: SCHEMA_VERSION, tasks, lists, doneLog: o.doneLog && typeof o.doneLog === 'object' ? o.doneLog : {} }
+  const habits = (Array.isArray(o.habits) ? o.habits.filter(validHabit) : []).map((h, i) => ({
+    ...h,
+    order: typeof h.order === 'number' ? h.order : i,
+    createdAt: typeof h.createdAt === 'number' ? h.createdAt : 0,
+    rules: h.rules.map((r) => cleanRule(r, r.from)).sort((a, b) => a.from.localeCompare(b.from)),
+  }))
+  const ids = new Set(habits.map((h) => h.id))
+  const habitDays: Record<string, HabitDay> = {}
+  if (isObj(o.habitDays))
+    for (const [k, d] of Object.entries(o.habitDays)) {
+      const i = k.indexOf(':')
+      if (i > 0 && ids.has(k.slice(0, i)) && isObj(d) && typeof d.count === 'number' && d.count >= 0) habitDays[k] = { count: Math.floor(d.count), updatedAt: 0 }
+    }
+  return { version: SCHEMA_VERSION, tasks, lists, doneLog: o.doneLog && typeof o.doneLog === 'object' ? o.doneLog : {}, habits, habitDays }
 }

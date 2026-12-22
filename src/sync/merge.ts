@@ -1,7 +1,8 @@
 // Pure sync logic: turn local state into sync items, pick what needs pushing, and fold pulled rows back in.
 // No network and no Supabase here, so it is unit-tested directly (tests/sync.test.ts). See CLAUDE.md, "Sync".
 import type { DayKey } from '@/lib/dates'
-import type { List, PersistedData, Task } from '@/store/schema'
+import { validHabit } from '@/lib/habits'
+import type { Habit, HabitDay, List, PersistedData, Task } from '@/store/schema'
 
 export const APP = 'nxt'
 
@@ -11,9 +12,11 @@ export const APP = 'nxt'
  * - `list`     id = list id, data = the List
  * - `done`     id = device id, data = { log, imported } (each { 'YYYY-MM-DD': count }): one per browser, written only by it;
  *              `imported` holds counts from an imported backup (see allDone in src/store/data.ts)
+ * - `habit`    id = habit id, data = the Habit (name, start day, rules over time)
+ * - `habit_day` id = `<habitId>:<YYYY-MM-DD>`, data = { count }: one row per habit per day, so days merge separately
  * Settings (theme, haptics, reduce motion) stay per device and never sync.
  */
-export type Kind = 'task' | 'list' | 'done'
+export type Kind = 'task' | 'list' | 'done' | 'habit' | 'habit_day'
 
 export interface SyncItem {
   kind: string
@@ -42,6 +45,8 @@ export function localItems(data: PersistedData, deviceId: string): SyncItem[] {
   const items: SyncItem[] = []
   for (const t of data.tasks) items.push({ kind: 'task', id: t.id, data: t, deleted: false, updated_at: t.updatedAt })
   for (const l of data.lists) items.push({ kind: 'list', id: l.id, data: l, deleted: false, updated_at: l.updatedAt })
+  for (const h of data.habits ?? []) items.push({ kind: 'habit', id: h.id, data: h, deleted: false, updated_at: h.updatedAt })
+  for (const [k, d] of Object.entries(data.habitDays ?? {})) items.push({ kind: 'habit_day', id: k, data: { count: d.count }, deleted: false, updated_at: d.updatedAt })
   for (const [k, at] of Object.entries(data.tombstones)) {
     const i = k.indexOf(':')
     if (i > 0) items.push({ kind: k.slice(0, i), id: k.slice(i + 1), data: null, deleted: true, updated_at: at })
@@ -81,6 +86,8 @@ export function applyRows(data: PersistedData, rows: RemoteRow[], deviceId: stri
 
   const tasks = new Map(data.tasks.map((t) => [t.id, t]))
   const lists = new Map(data.lists.map((l) => [l.id, l]))
+  const habits = new Map((data.habits ?? []).map((h) => [h.id, h]))
+  const habitDays = { ...(data.habitDays ?? {}) }
   const tombstones = { ...data.tombstones }
   const otherDoneLogs = { ...data.otherDoneLogs }
   const otherImportedDone = { ...data.otherImportedDone }
@@ -88,6 +95,8 @@ export function applyRows(data: PersistedData, rows: RemoteRow[], deviceId: stri
   let changedLists = false
   let changedTombs = false
   let changedDone = false
+  let changedHabits = false
+  let changedHabitDays = false
   const synced: Record<string, number> = {}
 
   for (const [k, r] of latest) {
@@ -114,6 +123,32 @@ export function applyRows(data: PersistedData, rows: RemoteRow[], deviceId: stri
       }
       if (r.kind === 'task') changedTasks = true
       else changedLists = true
+    } else if (r.kind === 'habit' || r.kind === 'habit_day') {
+      const isHabit = r.kind === 'habit'
+      const localAt = (isHabit ? habits.get(r.id)?.updatedAt : habitDays[r.id]?.updatedAt) ?? tombstones[k] ?? -Infinity
+      if (r.updated_at < localAt) continue
+      synced[k] = r.updated_at
+      if (r.updated_at === localAt) continue
+      if (r.deleted) {
+        if (isHabit) habits.delete(r.id)
+        else delete habitDays[r.id]
+        tombstones[k] = r.updated_at
+        changedTombs = true
+      } else {
+        const count = isObj(r.data) && typeof r.data.count === 'number' && r.data.count >= 0 ? Math.floor(r.data.count) : undefined
+        if (isHabit ? !validHabit(r.data) : count === undefined || r.id.indexOf(':') < 1) {
+          delete synced[k]
+          continue
+        }
+        if (isHabit) habits.set(r.id, { ...(r.data as Habit), id: r.id, updatedAt: r.updated_at })
+        else habitDays[r.id] = { count: count!, updatedAt: r.updated_at } satisfies HabitDay
+        if (k in tombstones) {
+          delete tombstones[k]
+          changedTombs = true
+        }
+      }
+      if (isHabit) changedHabits = true
+      else changedHabitDays = true
     } else if (r.kind === 'done') {
       if (r.id === deviceId) continue
       synced[k] = r.updated_at
@@ -131,6 +166,8 @@ export function applyRows(data: PersistedData, rows: RemoteRow[], deviceId: stri
   const patch: Partial<PersistedData> = {}
   if (changedTasks) patch.tasks = [...tasks.values()]
   if (changedLists) patch.lists = [...lists.values()]
+  if (changedHabits) patch.habits = [...habits.values()]
+  if (changedHabitDays) patch.habitDays = habitDays
   if (changedTombs) patch.tombstones = tombstones
   if (changedDone) {
     patch.otherDoneLogs = otherDoneLogs

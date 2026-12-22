@@ -7,13 +7,13 @@ import { PageHeader } from '@/components/PageHeader'
 import { copy } from '@/lib/copy'
 import { addDayKey, fromDayKey, relativeDayLabel, todayKey, weekDays } from '@/lib/dates'
 import { computeStreak } from '@/lib/streak'
-import { useAllDone, useData } from '@/store/data'
+import { useActivity, useData } from '@/store/data'
 import { doneOn } from '@/store/selectors'
 
 const WEEKS = 15
 
 export function StreakView() {
-  const doneLog = useAllDone()
+  const doneLog = useActivity()
   const tasks = useData((s) => s.tasks)
   const { current, best, doneToday } = computeStreak(doneLog)
   const today = todayKey()

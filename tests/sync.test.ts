@@ -6,7 +6,7 @@ import { authCookieName, hasAuthCookie } from '../src/sync/config'
 import { todayKey } from '../src/lib/dates'
 
 const s = () => useData.getState()
-beforeEach(() => useData.setState({ tasks: [], lists: [], doneLog: {}, tombstones: {}, doneLogUpdatedAt: 0, otherDoneLogs: {}, importedDone: {}, otherImportedDone: {} }))
+beforeEach(() => useData.setState({ tasks: [], lists: [], doneLog: {}, tombstones: {}, doneLogUpdatedAt: 0, otherDoneLogs: {}, importedDone: {}, otherImportedDone: {}, habits: [], habitDays: {} }))
 
 const task = (id: string, updatedAt: number, extra: Partial<Task> = {}): Task => ({
   id,
@@ -28,6 +28,8 @@ const state = (p: Partial<PersistedData> = {}): PersistedData => ({
   otherDoneLogs: {},
   importedDone: {},
   otherImportedDone: {},
+  habits: [],
+  habitDays: {},
   ...p,
 })
 const row = (p: Partial<RemoteRow> & Pick<RemoteRow, 'kind' | 'id' | 'updated_at'>): RemoteRow => ({
@@ -49,7 +51,7 @@ describe('migration v1 → v2', () => {
       doneLog: { '2026-12-13': 2 },
     }
     const out = migrate(v1, 1, 999)
-    expect(out.version).toBe(3)
+    expect(out.version).toBe(SCHEMA_VERSION)
     expect(out.tasks).toEqual([
       { ...v1.tasks[0], updatedAt: 100 },
       { ...v1.tasks[1], updatedAt: 500 },
@@ -60,7 +62,7 @@ describe('migration v1 → v2', () => {
   })
 
   it('handles empty or missing data', () => {
-    expect(migrate(undefined, 0, 5)).toMatchObject({ tasks: [], lists: [], tombstones: {}, doneLogUpdatedAt: 0, importedDone: {}, otherImportedDone: {}, version: 3 })
+    expect(migrate(undefined, 0, 5)).toMatchObject({ tasks: [], lists: [], tombstones: {}, doneLogUpdatedAt: 0, importedDone: {}, otherImportedDone: {}, habits: [], habitDays: {}, version: SCHEMA_VERSION })
   })
 })
 

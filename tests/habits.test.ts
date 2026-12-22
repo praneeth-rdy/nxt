@@ -1,0 +1,218 @@
+import { beforeEach, describe, expect, it } from 'vitest'
+import { addDayKey, todayKey, weekdayLabel } from '../src/lib/dates'
+import { addCounts, habitChecksByDay, habitStatus, ruleFor, withRuleFrom } from '../src/lib/habits'
+import { allDone, exportSnapshot, parseSnapshot, useData } from '../src/store/data'
+import { migrate, SCHEMA_VERSION, type Habit, type PersistedData } from '../src/store/schema'
+import { applyRows, localItems, type RemoteRow } from '../src/sync/merge'
+
+const s = () => useData.getState()
+beforeEach(() =>
+  useData.setState({ tasks: [], lists: [], doneLog: {}, tombstones: {}, doneLogUpdatedAt: 0, otherDoneLogs: {}, importedDone: {}, otherImportedDone: {}, habits: [], habitDays: {} }),
+)
+
+// 2026-12-21 is a Monday, 2026-12-27 a Sunday.
+const MON = '2026-12-21'
+const SUN = '2026-12-27'
+const TODAY = '2026-12-30'
+const habit = (rules: Omit<Habit['rules'][number], 'from'>, startDay = '2026-12-01'): Habit => ({
+  id: 'h',
+  name: 'water',
+  order: 0,
+  startDay,
+  rules: [{ ...rules, from: startDay }],
+  createdAt: 0,
+  updatedAt: 1,
+})
+
+describe('habit colours', () => {
+  it('normal day with 4 a day: 0 red, 1–3 amber, 4 green', () => {
+    const h = habit({ target: 4, offDays: [0], offMin: 2 })
+    expect([0, 1, 2, 3, 4, 5].map((n) => habitStatus(h, n, MON, TODAY))).toEqual(['red', 'amber', 'amber', 'amber', 'green', 'green'])
+  })
+
+  it('exception day with a minimum of 2: 0 red, 1 amber, 2+ green', () => {
+    const h = habit({ target: 4, offDays: [0], offMin: 2 })
+    expect([0, 1, 2, 3, 4].map((n) => habitStatus(h, n, SUN, TODAY))).toEqual(['red', 'amber', 'green', 'green', 'green'])
+  })
+
+  it('a rest day (minimum 0) is green even with nothing done', () => {
+    const h = habit({ target: 1, offDays: [0], offMin: 0 })
+    expect(habitStatus(h, 0, SUN, TODAY)).toBe('green')
+    expect(habitStatus(h, 0, MON, TODAY)).toBe('red')
+  })
+
+  it('today at 0 is pending, future and pre-start days are blank', () => {
+    const h = habit({ target: 2, offDays: [], offMin: 0 }, '2026-12-10')
+    expect(habitStatus(h, 0, TODAY, TODAY)).toBe('pending')
+    expect(habitStatus(h, 1, TODAY, TODAY)).toBe('amber')
+    expect(habitStatus(h, 0, addDayKey(TODAY, 1), TODAY)).toBe('blank')
+    expect(habitStatus(h, 3, '2026-12-09', TODAY)).toBe('blank')
+  })
+
+  it('rule changes apply from their day on; earlier days keep the old rules', () => {
+    const h = habit({ target: 4, offDays: [], offMin: 0 })
+    h.rules = withRuleFrom(h.rules, { target: 2, offDays: [], offMin: 0 }, '2026-12-25')
+    expect(ruleFor(h, MON).target).toBe(4)
+    expect(ruleFor(h, '2026-12-25').target).toBe(2)
+    expect(habitStatus(h, 2, MON, TODAY)).toBe('amber')
+    expect(habitStatus(h, 2, '2026-12-26', TODAY)).toBe('green')
+    // A second edit on the same day replaces that day's rule instead of stacking.
+    h.rules = withRuleFrom(h.rules, { target: 3, offDays: [], offMin: 0 }, '2026-12-25')
+    expect(h.rules.map((r) => [r.from, r.target])).toEqual([
+      ['2026-12-01', 4],
+      ['2026-12-25', 3],
+    ])
+  })
+
+  it('keeps the exception minimum within the target', () => {
+    const h = habit({ target: 4, offDays: [], offMin: 0 })
+    h.rules = withRuleFrom(h.rules, { target: 2, offDays: [0, 0, 9], offMin: 5 }, '2026-12-25')
+    expect(h.rules[1]).toEqual({ from: '2026-12-25', target: 2, offDays: [0], offMin: 2 })
+  })
+
+  it('weekday labels start on Monday', () => {
+    expect(weekdayLabel(1)).toBe('mon')
+    expect(weekdayLabel(0)).toBe('sun')
+  })
+})
+
+describe('habit store', () => {
+  const today = todayKey()
+
+  it('checks up and down, never below 0', () => {
+    const id = s().addHabit('pushups', { target: 3, offDays: [], offMin: 0 })
+    s().checkHabit(id, today, 1)
+    s().checkHabit(id, today, 1)
+    s().checkHabit(id, today, -1)
+    s().checkHabit(id, today, -1)
+    s().checkHabit(id, today, -1)
+    expect(s().habitDays[`${id}:${today}`].count).toBe(0)
+  })
+
+  it('rename keeps history; rename with reset clears it and restarts today', () => {
+    const id = s().addHabit('read', { target: 1, offDays: [], offMin: 0 })
+    const yesterday = addDayKey(today, -1)
+    s().checkHabit(id, yesterday, 1)
+    s().checkHabit(id, today, 1)
+    s().renameHabit(id, 'read 10 pages')
+    expect(s().habits[0].name).toBe('read 10 pages')
+    expect(Object.keys(s().habitDays)).toHaveLength(2)
+
+    s().renameHabit(id, 'read 20 pages', { resetHistory: true })
+    expect(s().habits[0]).toMatchObject({ name: 'read 20 pages', startDay: today })
+    expect(s().habits[0].rules).toHaveLength(1)
+    expect(s().habitDays).toEqual({})
+    expect(Object.keys(s().tombstones).sort()).toEqual([`habit_day:${id}:${yesterday}`, `habit_day:${id}:${today}`].sort())
+  })
+
+  it('delete buries the habit and its days; undo brings both back', () => {
+    const id = s().addHabit('stretch', { target: 2, offDays: [], offMin: 0 })
+    s().checkHabit(id, today, 1)
+    const removed = s().deleteHabit(id)!
+    expect(s().habits).toEqual([])
+    expect(s().habitDays).toEqual({})
+    expect(Object.keys(s().tombstones)).toEqual(expect.arrayContaining([`habit:${id}`, `habit_day:${id}:${today}`]))
+    s().restoreHabit(removed)
+    expect(s().habits.map((h) => h.id)).toEqual([id])
+    expect(s().habitDays[`${id}:${today}`].count).toBe(1)
+    expect(s().tombstones).toEqual({})
+  })
+
+  it('every habit check counts toward the streak activity', () => {
+    const a = s().addHabit('a', { target: 4, offDays: [], offMin: 0 })
+    s().checkHabit(a, today, 1)
+    s().checkHabit(a, today, 1)
+    const activity = addCounts(allDone(s()), habitChecksByDay(s().habits, s().habitDays))
+    expect(activity[today]).toBe(2)
+  })
+
+  it('delete all data clears habits too', () => {
+    const id = s().addHabit('a', { target: 1, offDays: [], offMin: 0 })
+    s().checkHabit(id, today, 1)
+    s().resetAll()
+    expect(s().habits).toEqual([])
+    expect(s().habitDays).toEqual({})
+    expect(s().tombstones[`habit:${id}`]).toBeGreaterThan(0)
+  })
+})
+
+describe('habit backups', () => {
+  it('export → import keeps habits and their counts', () => {
+    const today = todayKey()
+    const id = s().addHabit('meditate', { target: 2, offDays: [0], offMin: 1 })
+    s().checkHabit(id, today, 1)
+    const backup = JSON.parse(JSON.stringify(exportSnapshot()))
+    expect(backup.doneLog).toEqual({})
+    s().resetAll()
+    s().importData(parseSnapshot(backup))
+    expect(s().habits.map((h) => h.name)).toEqual(['meditate'])
+    expect(s().habitDays[`${id}:${today}`].count).toBe(1)
+    expect(s().tombstones[`habit:${id}`]).toBeUndefined()
+  })
+
+  it('imports a backup from before habits', () => {
+    const snap = parseSnapshot({ version: 3, tasks: [], lists: [], doneLog: {} })
+    expect(snap.habits).toEqual([])
+    s().importData(snap)
+    expect(s().habits).toEqual([])
+  })
+
+  it('migration v3 → v4 keeps data and adds empty habits', () => {
+    const v3 = { version: 3, tasks: [{ id: 't', title: 't', updatedAt: 5 }], lists: [], doneLog: { '2026-12-01': 1 }, tombstones: {}, importedDone: {}, otherImportedDone: {} }
+    const out = migrate(v3, 3)
+    expect(out).toMatchObject({ version: SCHEMA_VERSION, habits: [], habitDays: {}, doneLog: { '2026-12-01': 1 } })
+    expect(out.tasks).toEqual(v3.tasks)
+  })
+})
+
+describe('habit sync', () => {
+  const base = (p: Partial<PersistedData> = {}): PersistedData => ({
+    version: SCHEMA_VERSION,
+    tasks: [],
+    lists: [],
+    doneLog: {},
+    tombstones: {},
+    doneLogUpdatedAt: 0,
+    otherDoneLogs: {},
+    importedDone: {},
+    otherImportedDone: {},
+    habits: [],
+    habitDays: {},
+    ...p,
+  })
+  const row = (p: Partial<RemoteRow> & Pick<RemoteRow, 'kind' | 'id' | 'updated_at'>): RemoteRow => ({ data: null, deleted: false, server_updated_at: '2026-12-22T00:00:00Z', ...p })
+
+  it('pushes habits, day counts and their tombstones', () => {
+    const h = habit({ target: 2, offDays: [], offMin: 0 })
+    const items = localItems(base({ habits: [h], habitDays: { [`h:${MON}`]: { count: 2, updatedAt: 7 } }, tombstones: { [`habit_day:h:${SUN}`]: 9 } }), 'dev')
+    expect(items).toEqual(
+      expect.arrayContaining([
+        { kind: 'habit', id: 'h', data: h, deleted: false, updated_at: 1 },
+        { kind: 'habit_day', id: `h:${MON}`, data: { count: 2 }, deleted: false, updated_at: 7 },
+        { kind: 'habit_day', id: `h:${SUN}`, data: null, deleted: true, updated_at: 9 },
+      ]),
+    )
+  })
+
+  it('pulls the newer copy per day and respects tombstones', () => {
+    const local = base({ habits: [habit({ target: 2, offDays: [], offMin: 0 })], habitDays: { [`h:${MON}`]: { count: 1, updatedAt: 10 } }, tombstones: { [`habit_day:h:${SUN}`]: 50 } })
+    const { data } = applyRows(
+      local,
+      [
+        row({ kind: 'habit_day', id: `h:${MON}`, data: { count: 2 }, updated_at: 20 }),
+        row({ kind: 'habit_day', id: `h:${SUN}`, data: { count: 3 }, updated_at: 40 }),
+        row({ kind: 'habit_day', id: `h:${TODAY}`, data: { count: -1 }, updated_at: 40 }),
+        row({ kind: 'habit', id: 'h2', data: { ...habit({ target: 1, offDays: [], offMin: 0 }), id: 'h2', name: 'run' }, updated_at: 30 }),
+      ],
+      'dev',
+    )
+    expect(data?.habitDays).toEqual({ [`h:${MON}`]: { count: 2, updatedAt: 20 } })
+    expect(data?.habits?.map((h) => h.name)).toEqual(['water', 'run'])
+  })
+
+  it('a remote delete removes the habit', () => {
+    const { data } = applyRows(base({ habits: [habit({ target: 1, offDays: [], offMin: 0 })] }), [row({ kind: 'habit', id: 'h', deleted: true, updated_at: 5 })], 'dev')
+    expect(data?.habits).toEqual([])
+    expect(data?.tombstones).toEqual({ 'habit:h': 5 })
+  })
+})

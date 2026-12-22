@@ -1,0 +1,89 @@
+// Pure habit logic: which rules apply on a day, and what colour a day gets. No store, no React; unit-tested.
+import { fromDayKey, type DayKey } from './dates'
+import type { Habit, HabitDay, HabitRule } from '@/store/schema'
+
+/**
+ * - `blank`   nothing to show: a future day, or before the habit started
+ * - `pending` today with nothing done yet: not a miss until the day is over
+ * - `red`     missed
+ * - `amber`   partly done
+ * - `green`   done (or a rest day)
+ */
+export type HabitStatus = 'blank' | 'pending' | 'red' | 'amber' | 'green'
+
+/** The rules in effect on `day`: the last one starting on or before it (the first rule if `day` is earlier). */
+export function ruleFor(habit: Pick<Habit, 'rules'>, day: DayKey): HabitRule {
+  let rule = habit.rules[0]
+  for (const r of habit.rules) if (r.from <= day) rule = r
+  return rule
+}
+
+export const weekdayOf = (day: DayKey) => fromDayKey(day).getDay()
+
+export const isOffDay = (rule: HabitRule, day: DayKey) => rule.offDays.includes(weekdayOf(day))
+
+/** How many are needed on `day` to turn green, and whether it's an exception day. */
+export function needFor(rule: HabitRule, day: DayKey): { need: number; off: boolean } {
+  const off = isOffDay(rule, day)
+  return { need: off ? rule.offMin : rule.target, off }
+}
+
+/**
+ * Colour of one habit on one day.
+ * Normal day (target T): 0 red, 1…T−1 amber, T+ green.
+ * Exception day (minimum M): M = 0 always green; otherwise 0 red, 1…M−1 amber, M+ green.
+ * Today at 0 is `pending`, never red, until the day ends.
+ */
+export function habitStatus(habit: Pick<Habit, 'rules' | 'startDay'>, count: number, day: DayKey, today: DayKey): HabitStatus {
+  if (day > today || day < habit.startDay) return 'blank'
+  const { need } = needFor(ruleFor(habit, day), day)
+  if (count >= need) return 'green'
+  if (count > 0) return 'amber'
+  return day === today ? 'pending' : 'red'
+}
+
+export const countOn = (habitDays: Record<string, HabitDay>, habitId: string, day: DayKey) => habitDays[`${habitId}:${day}`]?.count ?? 0
+
+/** Habit checks per day across the given habits (each check counts as activity for the streak). */
+export function habitChecksByDay(habits: Pick<Habit, 'id'>[], habitDays: Record<string, HabitDay>): Record<DayKey, number> {
+  const live = new Set(habits.map((h) => h.id))
+  const out: Record<DayKey, number> = {}
+  for (const [k, d] of Object.entries(habitDays)) {
+    const i = k.indexOf(':')
+    if (i < 0 || !live.has(k.slice(0, i)) || !(d.count > 0)) continue
+    const day = k.slice(i + 1)
+    out[day] = (out[day] ?? 0) + d.count
+  }
+  return out
+}
+
+/** Adds day counts together. */
+export function addCounts(...logs: Record<DayKey, number>[]): Record<DayKey, number> {
+  const out: Record<DayKey, number> = {}
+  for (const log of logs) for (const [k, n] of Object.entries(log)) if (n > 0) out[k] = (out[k] ?? 0) + n
+  return out
+}
+
+/** Keeps a rule's numbers in range: target ≥ 1, 0 ≤ offMin ≤ target, weekdays 0–6 without repeats. */
+export function cleanRule(r: Omit<HabitRule, 'from'>, from: DayKey): HabitRule {
+  const target = Math.max(1, Math.min(99, Math.round(r.target) || 1))
+  const offDays = [...new Set(r.offDays.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort()
+  const offMin = Math.max(0, Math.min(target, Math.round(r.offMin) || 0))
+  return { from, target, offDays, offMin }
+}
+
+/** New rules from `today`: replaces a rule that already starts today, otherwise starts a new one. Past days keep theirs. */
+export function withRuleFrom(rules: HabitRule[], next: Omit<HabitRule, 'from'>, today: DayKey): HabitRule[] {
+  const rule = cleanRule(next, today)
+  const kept = rules.filter((r) => r.from < today)
+  return [...kept, rule]
+}
+
+export const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
+
+/** A habit from a backup or a sync row, if it has a name and usable rules. */
+export function validHabit(x: unknown): x is Habit {
+  if (!isObj(x) || typeof x.id !== 'string' || typeof x.name !== 'string' || typeof x.startDay !== 'string' || !Array.isArray(x.rules) || x.rules.length === 0) return false
+  return x.rules.every((r) => isObj(r) && typeof r.from === 'string' && typeof r.target === 'number' && Array.isArray(r.offDays) && typeof r.offMin === 'number')
+}
+
