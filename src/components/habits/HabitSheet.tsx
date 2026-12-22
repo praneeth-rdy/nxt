@@ -8,7 +8,7 @@ import { Sheet } from '@/components/ui/Sheet'
 import { deleteHabit } from '@/lib/actions'
 import { copy } from '@/lib/copy'
 import { todayKey, WEEK_ORDER, weekdayLabel } from '@/lib/dates'
-import { ruleFor, SLOTS } from '@/lib/habits'
+import { ruleFor, SLOTS, slotsOf, slotsSummary } from '@/lib/habits'
 import { useData } from '@/store/data'
 import type { HabitSlot } from '@/store/schema'
 
@@ -44,13 +44,14 @@ export function HabitSheet({ open, id, onClose }: { open: boolean; id?: string; 
   const addHabit = useData((s) => s.addHabit)
   const renameHabit = useData((s) => s.renameHabit)
   const updateHabitRule = useData((s) => s.updateHabitRule)
-  const setHabitSlot = useData((s) => s.setHabitSlot)
+  const setHabitSlots = useData((s) => s.setHabitSlots)
 
   const [name, setName] = useState('')
   const [target, setTarget] = useState(1)
   const [offDays, setOffDays] = useState<number[]>([])
   const [offMin, setOffMin] = useState(0)
-  const [slot, setSlot] = useState<HabitSlot | undefined>(undefined)
+  // Time of day per repetition; kept longer than `target` while editing so lowering then raising it loses nothing.
+  const [slotList, setSlotList] = useState<(HabitSlot | null)[]>([])
   const [more, setMore] = useState(false)
   const [ask, setAsk] = useState<null | 'rename' | 'reset'>(null)
 
@@ -61,13 +62,24 @@ export function HabitSheet({ open, id, onClose }: { open: boolean; id?: string; 
     setTarget(rule?.target ?? 1)
     setOffDays(rule?.offDays ?? [])
     setOffMin(rule?.offMin ?? 0)
-    setSlot(habit?.slot)
+    const initial = habit && rule ? slotsOf(habit, rule.target) : []
+    setSlotList(initial)
     // Simple by default: the extra options open by themselves only when this habit already uses them.
-    setMore(!!rule && (rule.target > 1 || rule.offDays.length > 0 || !!habit?.slot))
+    setMore(!!rule && (rule.target > 1 || rule.offDays.length > 0 || initial.some(Boolean)))
     setAsk(null)
     // Only when the sheet opens; edits elsewhere shouldn't reset the form mid-typing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, id])
+
+  const slots = slotsOf({ slots: slotList }, target)
+  const setSlotAt = (i: number, x: HabitSlot | null) =>
+    setSlotList((xs) => {
+      const next = [...slotsOf({ slots: xs }, Math.max(xs.length, target))]
+      next[i] = x
+      return next
+    })
+  const setAllSlots = (x: HabitSlot | null) => setSlotList(Array.from({ length: target }, () => x))
+  const allSame = slots.every((x) => x === slots[0])
 
   const trimmed = name.trim()
   const rule = { target, offDays, offMin: Math.min(offMin, target) }
@@ -78,11 +90,11 @@ export function HabitSheet({ open, id, onClose }: { open: boolean; id?: string; 
   const save = (resetHistory = false) => {
     if (!trimmed) return
     if (!habit) {
-      addHabit(trimmed, rule, slot)
+      addHabit(trimmed, rule, slots)
       toast(`added: ${trimmed}.`)
     } else {
       if (ruleChanged) updateHabitRule(habit.id, rule)
-      if (slot !== habit.slot) setHabitSlot(habit.id, slot)
+      setHabitSlots(habit.id, slots)
       if (renamed || resetHistory) renameHabit(habit.id, trimmed, { resetHistory })
       if (resetHistory) toast(copy.habitResetToast)
     }
@@ -98,7 +110,7 @@ export function HabitSheet({ open, id, onClose }: { open: boolean; id?: string; 
   const summary = [
     target === 1 ? 'once a day' : `${target} times a day`,
     offDays.length ? `${offDays.length} exception day${offDays.length > 1 ? 's' : ''}` : null,
-    slot ?? 'anytime',
+    slotsSummary(slots),
   ]
     .filter(Boolean)
     .join(' · ')
@@ -190,16 +202,41 @@ export function HabitSheet({ open, id, onClose }: { open: boolean; id?: string; 
                     <div className="grid gap-2">
                       <Label>time of day</Label>
                       <div className="flex flex-wrap gap-2">
-                        <Pill active={!slot} onClick={() => setSlot(undefined)}>
+                        <Pill active={allSame && !slots[0]} onClick={() => setAllSlots(null)}>
                           anytime
                         </Pill>
                         {SLOTS.map((x) => (
-                          <Pill key={x} active={slot === x} onClick={() => setSlot(x)}>
+                          <Pill key={x} active={allSame && slots[0] === x} onClick={() => setAllSlots(x)}>
                             {x}
                           </Pill>
                         ))}
                       </div>
-                      <span className="text-sm text-muted">Only changes the order of today’s list. Missed slots are never marked.</span>
+                      {target > 1 && (
+                        <div className="grid gap-2 pt-1">
+                          <span className="text-sm text-muted">Or pick a time for each one:</span>
+                          <ol className="grid grid-cols-[repeat(auto-fill,minmax(9.5rem,1fr))] gap-2">
+                            {slots.map((x, i) => (
+                              <li key={i} className="flex items-center gap-2">
+                                <span className="w-8 shrink-0 text-sm text-muted tabular-nums">{ordinal(i + 1)}</span>
+                                <select
+                                  aria-label={`time of day for the ${ordinal(i + 1)} one`}
+                                  value={x ?? ''}
+                                  onChange={(e) => setSlotAt(i, (e.target.value || null) as HabitSlot | null)}
+                                  className="h-10 min-w-0 flex-1 rounded-full bg-surface-2 px-3 text-sm outline-none focus:ring-2 focus:ring-tangerine"
+                                >
+                                  <option value="">anytime</option>
+                                  {SLOTS.map((s) => (
+                                    <option key={s} value={s}>
+                                      {s}
+                                    </option>
+                                  ))}
+                                </select>
+                              </li>
+                            ))}
+                          </ol>
+                        </div>
+                      )}
+                      <span className="text-sm text-muted">Only changes the order of today’s list. Missed times are never marked.</span>
                     </div>
                   </div>
                 </motion.div>
@@ -273,3 +310,5 @@ export function HabitSheet({ open, id, onClose }: { open: boolean; id?: string; 
     </>
   )
 }
+
+const ordinal = (n: number) => `${n}${n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] ?? 'th'}`

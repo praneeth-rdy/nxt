@@ -13,7 +13,7 @@ import { checkHabit } from '@/lib/actions'
 import { cn } from '@/lib/cn'
 import { copy } from '@/lib/copy'
 import { dayKey, fromDayKey, todayKey, type DayKey } from '@/lib/dates'
-import { countOn, needFor, ruleFor, slotState } from '@/lib/habits'
+import { countOn, needFor, nextSlot, ruleFor, slotsOf, slotsSummary, slotState } from '@/lib/habits'
 import { useData } from '@/store/data'
 import type { Habit } from '@/store/schema'
 
@@ -40,7 +40,12 @@ export function HabitsView() {
     const isDone = (h: Habit) => countOn(habitDays, h.id, today) >= needFor(ruleFor(h, today), today).need
     const now: Habit[] = []
     const later: Habit[] = []
-    for (const h of sorted) (slotState(h.slot) === 'later' && !isDone(h) ? later : now).push(h)
+    // A habit goes by its next unchecked repetition: one set for morning + evening waits under "later today" once the morning one is checked.
+    for (const h of sorted) {
+      const target = ruleFor(h, today).target
+      const next = nextSlot(h, countOn(habitDays, h.id, today), target)
+      ;(!isDone(h) && slotState(next) === 'later' ? later : now).push(h)
+    }
     now.sort((a, b) => Number(isDone(a)) - Number(isDone(b)))
     return { now, later }
   })()
@@ -173,6 +178,14 @@ function TodayRow({ habit, today, onEdit, onOpen }: { habit: Habit; today: DayKe
   const rule = ruleFor(habit, today)
   const { need, off } = needFor(rule, today)
   const done = need === 0 ? true : count >= need
+  const slots = slotsOf(habit, rule.target)
+  const upcoming = nextSlot(habit, count, rule.target)
+  const meta = [
+    rule.target > 1 && !off ? `${rule.target} times a day` : null,
+    !slots.some(Boolean) ? null : rule.target > 1 && count > 0 && upcoming ? `next: ${upcoming}` : slotsSummary(slots),
+  ]
+    .filter(Boolean)
+    .join(' · ')
   return (
     <motion.li layout transition={{ duration: 0.28, ease: SPRING }} className={cn('flex items-center gap-3 rounded-row bg-surface py-2 pr-2 pl-3 ring-1 ring-line', done && 'ring-lime/60')}>
       <HabitCheck
@@ -185,9 +198,7 @@ function TodayRow({ habit, today, onEdit, onOpen }: { habit: Habit; today: DayKe
       <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
         <span className={cn('block truncate text-[15px] font-medium', done && 'text-muted')}>{habit.name}</span>
         <span className="flex flex-wrap items-center gap-1.5 pt-0.5">
-          {(rule.target > 1 && !off) || habit.slot ? (
-            <span className="text-[13px] text-muted">{[rule.target > 1 && !off ? `${rule.target} times a day` : null, habit.slot].filter(Boolean).join(' · ')}</span>
-          ) : null}
+          {meta && <span className="text-[13px] text-muted">{meta}</span>}
           {off && <Chip tone="later">{need === 0 ? 'rest day' : `exception day · min ${need}`}</Chip>}
         </span>
       </button>

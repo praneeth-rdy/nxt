@@ -54,7 +54,9 @@ export type HabitSlot = 'morning' | 'afternoon' | 'evening'
 export interface Habit {
   id: string
   name: string
-  /** Unset = anytime. */
+  /** Time of day per repetition (index 0 = first check of the day); null or missing = anytime. Only orders the checklist. */
+  slots?: (HabitSlot | null)[]
+  /** Before 0.3.1: one time of day for every repetition. Read as `slots` filled with it; never written now. */
   slot?: HabitSlot
   order: number
   /** First tracked day. Resetting history moves it to that day; earlier days show blank. */

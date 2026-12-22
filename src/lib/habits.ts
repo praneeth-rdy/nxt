@@ -99,6 +99,41 @@ export function slotState(slot: HabitSlot | undefined, now: Date = new Date()): 
   return SLOTS.indexOf(slot) <= current ? 'now' : 'later'
 }
 
+/** One time of day per repetition (`target` long), from `slots`, else the older single `slot`, else anytime (null). */
+export function slotsOf(habit: Pick<Habit, 'slots' | 'slot'>, target: number): (HabitSlot | null)[] {
+  const legacy = isSlot(habit.slot) ? habit.slot : null
+  return Array.from({ length: target }, (_, i) => {
+    if (Array.isArray(habit.slots)) return isSlot(habit.slots[i]) ? habit.slots[i] : null
+    return legacy
+  })
+}
+
+/** Time of day of the next unchecked repetition (undefined once all are done, or for anytime). */
+export function nextSlot(habit: Pick<Habit, 'slots' | 'slot'>, count: number, target: number): HabitSlot | undefined {
+  if (count >= target) return undefined
+  return slotsOf(habit, target)[count] ?? undefined
+}
+
+/** "anytime", "evening", or per repetition "morning · afternoon ×2 · evening". */
+export function slotsSummary(slots: (HabitSlot | null)[]): string {
+  if (slots.every((x) => x === slots[0])) return slots[0] ?? 'anytime'
+  const runs: [string, number][] = []
+  for (const x of slots) {
+    const name = x ?? 'anytime'
+    const last = runs[runs.length - 1]
+    if (last && last[0] === name) last[1]++
+    else runs.push([name, 1])
+  }
+  return runs.map(([n, c]) => (c > 1 ? `${n} ×${c}` : n)).join(' · ')
+}
+
+/** What to store: trailing anytimes dropped; nothing at all when every repetition is anytime. */
+export function compactSlots(slots: (HabitSlot | null)[]): (HabitSlot | null)[] | undefined {
+  const out = slots.map((x) => (isSlot(x) ? x : null))
+  while (out.length && out[out.length - 1] === null) out.pop()
+  return out.length ? out : undefined
+}
+
 export const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)
 
 /** A habit from a backup or a sync row, if it has a name and usable rules. */

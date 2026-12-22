@@ -4,7 +4,7 @@ import { persist, createJSONStorage } from 'zustand/middleware'
 import { nanoid } from 'nanoid'
 import { addDays, nextSaturday, set } from 'date-fns'
 import { addDayKey, dayKey, todayKey, TONIGHT_HOUR, type DayKey } from '@/lib/dates'
-import { addCounts, cleanRule, habitChecksByDay, isObj, isSlot, validHabit, withRuleFrom } from '@/lib/habits'
+import { addCounts, cleanRule, compactSlots, habitChecksByDay, isObj, isSlot, slotsOf, validHabit, withRuleFrom } from '@/lib/habits'
 import { habitDayKey, migrate, SCHEMA_VERSION, TOMBSTONE_TTL_MS, type DataSnapshot, type Habit, type HabitDay, type HabitRule, type HabitSlot, type List, type ListColor, type PersistedData, type Task } from './schema'
 
 export type LaterOption = 'tonight' | 'tomorrow' | 'weekend' | 'nextweek' | 'someday'
@@ -34,13 +34,13 @@ interface DataState extends PersistedData {
   addList: (name: string, emoji?: string, color?: ListColor) => string
   updateList: (id: string, patch: Partial<List>) => void
   deleteList: (id: string) => void
-  addHabit: (name: string, rule: HabitRuleInput, slot?: HabitSlot) => string
+  addHabit: (name: string, rule: HabitRuleInput, slots?: (HabitSlot | null)[]) => string
   /** Renames; with `resetHistory` also clears every count and restarts the habit from today. */
   renameHabit: (id: string, name: string, opts?: { resetHistory?: boolean }) => void
   /** New target / exceptions from today on. Past days keep the rules they had. */
   updateHabitRule: (id: string, rule: HabitRuleInput) => void
-  /** Part of the day (or undefined for anytime). Not versioned: it only orders the checklist. */
-  setHabitSlot: (id: string, slot: HabitSlot | undefined) => void
+  /** Time of day per repetition (null = anytime). Not versioned: it only orders the checklist. */
+  setHabitSlots: (id: string, slots: (HabitSlot | null)[]) => void
   /** Adds `by` (+1 or −1) to a day's count, never below 0. */
   checkHabit: (id: string, day: DayKey, by: number) => void
   deleteHabit: (id: string) => RemovedHabit | undefined
@@ -248,14 +248,15 @@ export const useData = create<DataState>()(
           tasks: s.tasks.map((t) => (t.listId === id ? stamp(t, { listId: undefined }) : t)),
         })),
 
-      addHabit: (name, rule, slot) => {
+      addHabit: (name, rule, slots) => {
+        const kept = slots && compactSlots(slots)
         const id = nanoid(10)
         const now = Date.now()
         const today = todayKey()
         setState((s) => ({
           habits: [
             ...s.habits,
-            { id, name: name.trim(), ...(slot ? { slot } : {}), order: Math.max(-1, ...s.habits.map((h) => h.order)) + 1, startDay: today, rules: [cleanRule(rule, today)], createdAt: now, updatedAt: now },
+            { id, name: name.trim(), ...(kept ? { slots: kept } : {}), order: Math.max(-1, ...s.habits.map((h) => h.order)) + 1, startDay: today, rules: [cleanRule(rule, today)], createdAt: now, updatedAt: now },
           ],
         }))
         return id
@@ -278,12 +279,14 @@ export const useData = create<DataState>()(
       updateHabitRule: (id, rule) =>
         setState((s) => ({ habits: s.habits.map((h) => (h.id === id ? stamp(h, { rules: withRuleFrom(h.rules, rule, todayKey()) }) : h)) })),
 
-      setHabitSlot: (id, slot) =>
+      setHabitSlots: (id, slots) =>
         setState((s) => ({
           habits: s.habits.map((h) => {
-            if (h.id !== id || h.slot === slot) return h
-            const { slot: _old, ...rest } = h
-            return stamp(slot ? { ...rest, slot } : rest, {})
+            if (h.id !== id) return h
+            const next = compactSlots(slots)
+            const { slot: _legacy, slots: prev, ...rest } = h
+            if (!_legacy && JSON.stringify(prev ?? null) === JSON.stringify(next ?? null)) return h
+            return stamp(next ? { ...rest, slots: next } : rest, {})
           }),
         })),
 
@@ -495,13 +498,17 @@ export function parseSnapshot(raw: unknown): DataSnapshot {
   }
   const tasks = o.tasks.filter((t): t is Task => !!t && typeof t.id === 'string' && typeof t.title === 'string')
   const lists = o.lists.filter((l): l is List => !!l && typeof l.id === 'string' && typeof l.name === 'string')
-  const habits = (Array.isArray(o.habits) ? o.habits.filter(validHabit) : []).map(({ slot, ...h }, i) => ({
-    ...h,
-    ...(isSlot(slot) ? { slot } : {}),
-    order: typeof h.order === 'number' ? h.order : i,
-    createdAt: typeof h.createdAt === 'number' ? h.createdAt : 0,
-    rules: h.rules.map((r) => cleanRule(r, r.from)).sort((a, b) => a.from.localeCompare(b.from)),
-  }))
+  const habits = (Array.isArray(o.habits) ? o.habits.filter(validHabit) : []).map(({ slot, slots, ...h }, i) => {
+    // Older backups had one `slot`; keep it as a time of day for every repetition.
+    const kept = Array.isArray(slots) ? compactSlots(slots) : isSlot(slot) ? compactSlots(slotsOf({ slot }, h.rules[h.rules.length - 1]?.target ?? 1)) : undefined
+    return {
+      ...h,
+      ...(kept ? { slots: kept } : {}),
+      order: typeof h.order === 'number' ? h.order : i,
+      createdAt: typeof h.createdAt === 'number' ? h.createdAt : 0,
+      rules: h.rules.map((r) => cleanRule(r, r.from)).sort((a, b) => a.from.localeCompare(b.from)),
+    }
+  })
   const ids = new Set(habits.map((h) => h.id))
   const habitDays: Record<string, HabitDay> = {}
   if (isObj(o.habitDays))
