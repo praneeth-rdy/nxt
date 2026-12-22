@@ -31,8 +31,9 @@ export function Shell() {
     { to: '/later', label: 'later', icon: 'later', count: laterCount(tasks) },
     { to: '/week', label: 'week', icon: 'calendar' },
     { to: '/streak', label: 'streak', icon: 'streak' },
+    { to: '/habits', label: 'habits', icon: 'done' },
   ]
-  const mobileNav: NavItem[] = [nav[0], nav[1], nav[3], { to: '/lists', label: 'lists', icon: 'lists' }]
+  const mobileNav: NavItem[] = [nav[0], nav[1], nav[5], nav[3], { to: '/lists', label: 'lists', icon: 'lists' }]
 
   // Keep the tab title in step with the screen (the static per-route HTML sets it for first loads).
   const listName = location.pathname.startsWith('/list/') ? lists.find((l) => l.id === location.pathname.split('/')[2])?.name : undefined

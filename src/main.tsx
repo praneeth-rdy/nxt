@@ -16,6 +16,7 @@ const router = createBrowserRouter(
         { path: 'today', lazy: async () => ({ Component: (await import('@/views/TodayView')).TodayView }) },
         { path: 'later', lazy: async () => ({ Component: (await import('@/views/LaterView')).LaterView }) },
         { path: 'week', lazy: async () => ({ Component: (await import('@/views/WeekView')).WeekView }) },
+        { path: 'habits', lazy: async () => ({ Component: (await import('@/views/HabitsView')).HabitsView }) },
         { path: 'streak', lazy: async () => ({ Component: (await import('@/views/StreakView')).StreakView }) },
         { path: 'lists', lazy: async () => ({ Component: (await import('@/views/ListsView')).ListsView }) },
         { path: 'list/:id', lazy: async () => ({ Component: (await import('@/views/ListView')).ListView }) },

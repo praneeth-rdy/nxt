@@ -22,6 +22,8 @@
   --line: rgb(21 19 26 / 0.09);
   --line-strong: rgb(21 19 26 / 0.18);
   --ring: var(--nxt-tangerine);
+  /* Habit grid "partly done": a warm amber. "Missed" uses Tangerine. Ink text stays readable on both. */
+  --partly: #f5bd45;
   color-scheme: light;
 }
 .dark {
@@ -33,6 +35,7 @@
   --accent-text: var(--nxt-tangerine-light);
   --line: rgb(244 241 247 / 0.08);
   --line-strong: rgb(244 241 247 / 0.16);
+  --partly: #e2a93a;
   color-scheme: dark;
 }
 
@@ -57,6 +60,7 @@
   --color-accent: var(--accent-text);
   --color-line: var(--line);
   --color-line-strong: var(--line-strong);
+  --color-partly: var(--partly);
 
   --font-display: var(--nxt-display);
   --font-sans: var(--nxt-text);

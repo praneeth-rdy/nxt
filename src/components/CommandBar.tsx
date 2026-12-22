@@ -35,6 +35,7 @@ export function CommandBar() {
     { label: 'later', to: '/later', icon: 'later', key: '3' },
     { label: 'week', to: '/week', icon: 'calendar', key: '4' },
     { label: 'streak', to: '/streak', icon: 'streak', key: '5' },
+    { label: 'habits', to: '/habits', icon: 'done', key: '6' },
     { label: 'settings', to: '/settings', icon: 'settings', key: ',' },
   ]
 

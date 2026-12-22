@@ -1,0 +1,213 @@
+import { useEffect, useState } from 'react'
+import { toast } from 'sonner'
+import { Pill } from '@/components/task/TaskSheet'
+import { Button } from '@/components/ui/Button'
+import { Sheet } from '@/components/ui/Sheet'
+import { deleteHabit } from '@/lib/actions'
+import { copy } from '@/lib/copy'
+import { todayKey, WEEK_ORDER, weekdayLabel } from '@/lib/dates'
+import { ruleFor } from '@/lib/habits'
+import { useData } from '@/store/data'
+
+const field = 'h-12 w-full rounded-row bg-surface-2 px-4 text-[15px] outline-none ring-tangerine focus:ring-2'
+
+function Label({ children, htmlFor }: { children: string; htmlFor?: string }) {
+  return (
+    <label htmlFor={htmlFor} className="font-mono text-[11px] tracking-wider text-muted uppercase">
+      {children}
+    </label>
+  )
+}
+
+function Stepper({ value, min, max, onChange, label }: { value: number; min: number; max: number; onChange: (n: number) => void; label: string }) {
+  return (
+    <div className="flex items-center gap-2" role="group" aria-label={label}>
+      <Button type="button" variant="soft" size="icon" aria-label={`fewer (${label})`} disabled={value <= min} onClick={() => onChange(Math.max(min, value - 1))}>
+        <span aria-hidden="true" className="text-xl leading-none">−</span>
+      </Button>
+      <output aria-live="polite" className="w-10 text-center font-display text-2xl font-extrabold tabular-nums">
+        {value}
+      </output>
+      <Button type="button" variant="soft" size="icon" aria-label={`more (${label})`} disabled={value >= max} onClick={() => onChange(Math.min(max, value + 1))}>
+        <span aria-hidden="true" className="text-xl leading-none">+</span>
+      </Button>
+    </div>
+  )
+}
+
+/** Add a habit (`id` undefined) or edit one. Rules changed here apply from today on. */
+export function HabitSheet({ open, id, onClose }: { open: boolean; id?: string; onClose: () => void }) {
+  const habit = useData((s) => (id ? s.habits.find((h) => h.id === id) : undefined))
+  const addHabit = useData((s) => s.addHabit)
+  const renameHabit = useData((s) => s.renameHabit)
+  const updateHabitRule = useData((s) => s.updateHabitRule)
+
+  const [name, setName] = useState('')
+  const [target, setTarget] = useState(1)
+  const [offDays, setOffDays] = useState<number[]>([])
+  const [offMin, setOffMin] = useState(0)
+  const [ask, setAsk] = useState<null | 'rename' | 'reset'>(null)
+
+  useEffect(() => {
+    if (!open) return
+    const rule = habit ? ruleFor(habit, todayKey()) : undefined
+    setName(habit?.name ?? '')
+    setTarget(rule?.target ?? 1)
+    setOffDays(rule?.offDays ?? [])
+    setOffMin(rule?.offMin ?? 0)
+    setAsk(null)
+    // Only when the sheet opens; edits elsewhere shouldn't reset the form mid-typing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, id])
+
+  const trimmed = name.trim()
+  const rule = { target, offDays, offMin: Math.min(offMin, target) }
+  const current = habit ? ruleFor(habit, todayKey()) : undefined
+  const ruleChanged = !!current && (current.target !== rule.target || current.offMin !== rule.offMin || [...current.offDays].sort().join() !== [...rule.offDays].sort().join())
+  const renamed = !!habit && trimmed !== habit.name
+
+  const save = (resetHistory = false) => {
+    if (!trimmed) return
+    if (!habit) {
+      addHabit(trimmed, rule)
+      toast(`added: ${trimmed}.`)
+    } else {
+      if (ruleChanged) updateHabitRule(habit.id, rule)
+      if (renamed || resetHistory) renameHabit(habit.id, trimmed, { resetHistory })
+      if (resetHistory) toast(copy.habitResetToast)
+    }
+    onClose()
+  }
+
+  const submit = () => {
+    if (!trimmed) return
+    if (renamed) setAsk('rename')
+    else save()
+  }
+
+  const toggleDay = (d: number) => setOffDays((xs) => (xs.includes(d) ? xs.filter((x) => x !== d) : [...xs, d]))
+
+  return (
+    <>
+      <Sheet open={open && ask === null} onOpenChange={(o) => !o && onClose()} title={habit ? 'edit habit' : 'new habit'}>
+        <form
+          className="grid gap-6 overflow-y-auto px-6 pt-4 pb-6"
+          onSubmit={(e) => {
+            e.preventDefault()
+            submit()
+          }}
+        >
+          <div className="grid gap-2">
+            <Label htmlFor="habit-name">name</Label>
+            <input
+              id="habit-name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              placeholder="drink water, read, stretch…"
+              maxLength={80}
+              autoFocus
+              autoComplete="off"
+              className={field}
+            />
+          </div>
+
+          <div className="grid gap-2">
+            <Label>times a day</Label>
+            <Stepper
+              label="times a day"
+              value={target}
+              min={1}
+              max={20}
+              onChange={(n) => {
+                setTarget(n)
+                setOffMin((m) => Math.min(m, n))
+              }}
+            />
+          </div>
+
+          <div className="grid gap-2">
+            <Label>exception days</Label>
+            <div className="flex flex-wrap gap-2">
+              {WEEK_ORDER.map((d) => (
+                <Pill key={d} active={offDays.includes(d)} onClick={() => toggleDay(d)}>
+                  {weekdayLabel(d)}
+                </Pill>
+              ))}
+            </div>
+            {offDays.length > 0 && (
+              <div className="grid gap-2 pt-2">
+                <Label>minimum on those days</Label>
+                <div className="flex flex-wrap items-center gap-4">
+                  <Stepper label="minimum on exception days" value={Math.min(offMin, target)} min={0} max={target} onChange={setOffMin} />
+                  <span className="text-sm text-muted">{offMin === 0 ? 'rest day. always counts as done.' : `${offMin} of ${target} counts as done.`}</span>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {habit && ruleChanged && <p className="text-sm text-muted">New targets apply from today. Past days keep theirs.</p>}
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            {habit && (
+              <>
+                <Button
+                  type="button"
+                  variant="danger"
+                  onClick={() => {
+                    onClose()
+                    deleteHabit(habit.id)
+                  }}
+                >
+                  remove
+                </Button>
+                <Button type="button" variant="ghost" onClick={() => setAsk('reset')}>
+                  reset history
+                </Button>
+              </>
+            )}
+            <span className="flex-1" />
+            <Button type="submit" variant="primary" disabled={!trimmed}>
+              {habit ? 'save' : 'add habit'}
+            </Button>
+          </div>
+        </form>
+      </Sheet>
+
+      {/* Renaming asks whether the history still belongs to it. */}
+      <Sheet
+        open={open && ask === 'rename'}
+        onOpenChange={(o) => !o && setAsk(null)}
+        title="Keep the history?"
+        description={`“${habit?.name}” becomes “${trimmed}”. Keep its past days, or start fresh from today?`}
+      >
+        <div className="flex flex-wrap justify-end gap-2 p-6">
+          <Button variant="soft" onClick={() => setAsk(null)}>
+            Back
+          </Button>
+          <Button variant="outline" onClick={() => setAsk('reset')}>
+            Rename and reset history
+          </Button>
+          <Button variant="primary" onClick={() => save(false)}>
+            Just rename
+          </Button>
+        </div>
+      </Sheet>
+
+      <Sheet
+        open={open && ask === 'reset'}
+        onOpenChange={(o) => !o && setAsk(null)}
+        title="Reset history?"
+        description={`This clears every past day of “${trimmed || habit?.name}” and starts it again from today. It cannot be undone.`}
+      >
+        <div className="flex justify-end gap-2 p-6">
+          <Button variant="soft" onClick={() => setAsk(null)}>
+            Cancel
+          </Button>
+          <Button variant="primary" onClick={() => save(true)}>
+            Reset history
+          </Button>
+        </div>
+      </Sheet>
+    </>
+  )
+}

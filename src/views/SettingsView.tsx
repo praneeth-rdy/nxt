@@ -74,18 +74,18 @@ export function SettingsView() {
         <p className="-mt-1 pb-1 text-sm text-muted">
           {SYNC_AVAILABLE ? (
             <>
-              No account needed. Signed out, your tasks, lists and streak stay in this browser and are never sent anywhere. If you choose to sign in to sync, they are also stored with your account (
+              No account needed. Signed out, your tasks, lists, habits and streak stay in this browser and are never sent anywhere. If you choose to sign in to sync, they are also stored with your account (
               <a className="underline underline-offset-2" href={PRIVACY_URL}>
                 privacy
               </a>
-              ). The site counts visits with Google Analytics, which never sees your tasks.
+              ). The site counts visits with Google Analytics, which never sees your tasks or habits.
             </>
           ) : (
-            'Your tasks, lists and streak are stored in this browser only and are never sent anywhere. The site counts visits with Google Analytics, which never sees your tasks. Export a backup to move your data to another device.'
+            'Your tasks, lists, habits and streak are stored in this browser only and are never sent anywhere. The site counts visits with Google Analytics, which never sees your tasks or habits. Export a backup to move your data to another device.'
           )}
         </p>
         <SyncSection />
-        <Row title="Export" body="Download all tasks, lists and streak history as JSON.">
+        <Row title="Export" body="Download all tasks, lists, habits and streak history as JSON.">
           <Button size="sm" onClick={exportJson}>
             Export
           </Button>
@@ -96,7 +96,7 @@ export function SettingsView() {
             Import
           </Button>
         </Row>
-        <Row title="Delete all data" body="Removes every task, list and your streak from this browser.">
+        <Row title="Delete all data" body="Removes every task, list, habit and your streak from this browser.">
           <Button size="sm" variant="danger" onClick={() => setConfirm('reset')}>
             Delete
           </Button>
@@ -115,7 +115,7 @@ export function SettingsView() {
             ['→ / D', 'done (next card)'],
             ['← / L', 'later (next card)'],
             ['E', 'edit (next card)'],
-            ['1 – 5', 'switch views'],
+            ['1 – 6', 'switch views'],
           ].map(([k, v]) => (
             <div key={k} className="flex items-center justify-between gap-3">
               <span className="text-muted">{v}</span>
@@ -139,10 +139,10 @@ export function SettingsView() {
         description={
           confirm === 'reset'
             ? signedIn
-              ? 'This removes every task, list and your streak history from this browser and from your synced devices. It cannot be undone.'
-              : 'This removes every task, list and your streak history from this browser. It cannot be undone.'
+              ? 'This removes every task, list, habit and your streak history from this browser and from your synced devices. It cannot be undone.'
+              : 'This removes every task, list, habit and your streak history from this browser. It cannot be undone.'
             : confirm && typeof confirm === 'object'
-              ? `This replaces what's here with ${confirm.data.tasks.length} tasks and ${confirm.data.lists.length} lists from the file. It cannot be undone.`
+              ? `This replaces what's here with ${confirm.data.tasks.length} tasks, ${confirm.data.lists.length} lists and ${confirm.data.habits?.length ?? 0} habits from the file. It cannot be undone.`
               : undefined
         }
       >

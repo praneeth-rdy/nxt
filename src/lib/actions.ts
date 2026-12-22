@@ -5,6 +5,7 @@ import { useData, type LaterOption } from '@/store/data'
 import { nextQueue } from '@/store/selectors'
 import { useUI } from '@/store/ui'
 import { copy } from './copy'
+import { countOn, needFor, ruleFor } from './habits'
 import { tapHaptic } from './haptics'
 
 export function doneTask(id: string) {
@@ -47,4 +48,23 @@ export function deleteTask(id: string) {
   const prev = useData.getState().deleteTask(id)
   if (!prev) return
   toast(copy.deletedToast, { action: { label: 'undo', onClick: () => useData.getState().restoreTask(prev) } })
+}
+
+/** Adds or removes one check for a habit on a day. A light haptic each time, a stronger one when it turns green. */
+export function checkHabit(id: string, day: string, by: 1 | -1) {
+  const before = useData.getState()
+  const habit = before.habits.find((h) => h.id === id)
+  if (!habit) return
+  const prev = countOn(before.habitDays, id, day)
+  before.checkHabit(id, day, by)
+  const next = countOn(useData.getState().habitDays, id, day)
+  if (next === prev) return
+  const { need } = needFor(ruleFor(habit, day), day)
+  tapHaptic(by > 0 && next >= need && prev < need ? [10, 40, 14] : 8)
+}
+
+export function deleteHabit(id: string) {
+  const removed = useData.getState().deleteHabit(id)
+  if (!removed) return
+  toast(copy.habitDeletedToast, { action: { label: 'undo', onClick: () => useData.getState().restoreHabit(removed) } })
 }

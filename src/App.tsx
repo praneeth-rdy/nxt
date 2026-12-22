@@ -38,7 +38,7 @@ function useTheme() {
 function useGlobalShortcuts() {
   const navigate = useNavigate()
   useEffect(() => {
-    const routes: Record<string, string> = { '1': '/', '2': '/today', '3': '/later', '4': '/week', '5': '/streak', ',': '/settings' }
+    const routes: Record<string, string> = { '1': '/', '2': '/today', '3': '/later', '4': '/week', '5': '/streak', '6': '/habits', ',': '/settings' }
     const onKey = (e: KeyboardEvent) => {
       const ui = useUI.getState()
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
