@@ -48,9 +48,14 @@ export interface HabitRule {
   offMin: number
 }
 
+/** Part of the day a habit belongs to. Only orders the checklist; never changes a day's colour. */
+export type HabitSlot = 'morning' | 'afternoon' | 'evening'
+
 export interface Habit {
   id: string
   name: string
+  /** Unset = anytime. */
+  slot?: HabitSlot
   order: number
   /** First tracked day. Resetting history moves it to that day; earlier days show blank. */
   startDay: DayKey

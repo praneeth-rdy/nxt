@@ -13,7 +13,7 @@ import { checkHabit } from '@/lib/actions'
 import { cn } from '@/lib/cn'
 import { copy } from '@/lib/copy'
 import { dayKey, fromDayKey, todayKey, type DayKey } from '@/lib/dates'
-import { countOn, needFor, ruleFor } from '@/lib/habits'
+import { countOn, needFor, ruleFor, slotState } from '@/lib/habits'
 import { useData } from '@/store/data'
 import type { Habit } from '@/store/schema'
 
@@ -34,6 +34,16 @@ export function HabitsView() {
       return countOn(s.habitDays, h.id, today) >= need
     }).length,
   )
+  // Time of day only orders the list: anytime and current/earlier slots first, slots still ahead in "later today", done ones sink.
+  const habitDays = useData((s) => s.habitDays)
+  const groups = (() => {
+    const isDone = (h: Habit) => countOn(habitDays, h.id, today) >= needFor(ruleFor(h, today), today).need
+    const now: Habit[] = []
+    const later: Habit[] = []
+    for (const h of sorted) (slotState(h.slot) === 'later' && !isDone(h) ? later : now).push(h)
+    now.sort((a, b) => Number(isDone(a)) - Number(isDone(b)))
+    return { now, later }
+  })()
   const focused = sorted.find((h) => h.id === focus)
   const thisMonth = month === today.slice(0, 7) + '-01'
   const shift = (n: number) => setMonth(dayKey(addMonths(fromDayKey(month), n)))
@@ -80,10 +90,20 @@ export function HabitsView() {
               )}
             </AnimatePresence>
             <ul className="grid gap-2">
-              {sorted.map((h) => (
+              {groups.now.map((h) => (
                 <TodayRow key={h.id} habit={h} today={today} onEdit={() => setEditing({ id: h.id })} onOpen={() => setFocus(h.id)} />
               ))}
             </ul>
+            {groups.later.length > 0 && (
+              <>
+                <h3 className="pt-5 pb-2 font-mono text-[11px] tracking-wider text-muted uppercase">later today</h3>
+                <ul className="grid gap-2 opacity-80">
+                  {groups.later.map((h) => (
+                    <TodayRow key={h.id} habit={h} today={today} onEdit={() => setEditing({ id: h.id })} onOpen={() => setFocus(h.id)} />
+                  ))}
+                </ul>
+              </>
+            )}
             <p className="pt-2 text-xs text-muted">Tap to add one. Long-press to take one back.</p>
           </section>
 
@@ -165,7 +185,9 @@ function TodayRow({ habit, today, onEdit, onOpen }: { habit: Habit; today: DayKe
       <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
         <span className={cn('block truncate text-[15px] font-medium', done && 'text-muted')}>{habit.name}</span>
         <span className="flex flex-wrap items-center gap-1.5 pt-0.5">
-          {rule.target > 1 && !off && <span className="font-mono text-xs text-muted">{rule.target}× a day</span>}
+          {(rule.target > 1 && !off) || habit.slot ? (
+            <span className="text-[13px] text-muted">{[rule.target > 1 && !off ? `${rule.target} times a day` : null, habit.slot].filter(Boolean).join(' · ')}</span>
+          ) : null}
           {off && <Chip tone="later">{need === 0 ? 'rest day' : `exception day · min ${need}`}</Chip>}
         </span>
       </button>

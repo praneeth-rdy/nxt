@@ -1,13 +1,16 @@
+import { AnimatePresence, motion } from 'motion/react'
 import { useEffect, useState } from 'react'
 import { toast } from 'sonner'
+import { BrandIcon } from '@/components/brand/BrandIcon'
 import { Pill } from '@/components/task/TaskSheet'
 import { Button } from '@/components/ui/Button'
 import { Sheet } from '@/components/ui/Sheet'
 import { deleteHabit } from '@/lib/actions'
 import { copy } from '@/lib/copy'
 import { todayKey, WEEK_ORDER, weekdayLabel } from '@/lib/dates'
-import { ruleFor } from '@/lib/habits'
+import { ruleFor, SLOTS } from '@/lib/habits'
 import { useData } from '@/store/data'
+import type { HabitSlot } from '@/store/schema'
 
 const field = 'h-12 w-full rounded-row bg-surface-2 px-4 text-[15px] outline-none ring-tangerine focus:ring-2'
 
@@ -41,11 +44,14 @@ export function HabitSheet({ open, id, onClose }: { open: boolean; id?: string; 
   const addHabit = useData((s) => s.addHabit)
   const renameHabit = useData((s) => s.renameHabit)
   const updateHabitRule = useData((s) => s.updateHabitRule)
+  const setHabitSlot = useData((s) => s.setHabitSlot)
 
   const [name, setName] = useState('')
   const [target, setTarget] = useState(1)
   const [offDays, setOffDays] = useState<number[]>([])
   const [offMin, setOffMin] = useState(0)
+  const [slot, setSlot] = useState<HabitSlot | undefined>(undefined)
+  const [more, setMore] = useState(false)
   const [ask, setAsk] = useState<null | 'rename' | 'reset'>(null)
 
   useEffect(() => {
@@ -55,6 +61,9 @@ export function HabitSheet({ open, id, onClose }: { open: boolean; id?: string; 
     setTarget(rule?.target ?? 1)
     setOffDays(rule?.offDays ?? [])
     setOffMin(rule?.offMin ?? 0)
+    setSlot(habit?.slot)
+    // Simple by default: the extra options open by themselves only when this habit already uses them.
+    setMore(!!rule && (rule.target > 1 || rule.offDays.length > 0 || !!habit?.slot))
     setAsk(null)
     // Only when the sheet opens; edits elsewhere shouldn't reset the form mid-typing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -69,10 +78,11 @@ export function HabitSheet({ open, id, onClose }: { open: boolean; id?: string; 
   const save = (resetHistory = false) => {
     if (!trimmed) return
     if (!habit) {
-      addHabit(trimmed, rule)
+      addHabit(trimmed, rule, slot)
       toast(`added: ${trimmed}.`)
     } else {
       if (ruleChanged) updateHabitRule(habit.id, rule)
+      if (slot !== habit.slot) setHabitSlot(habit.id, slot)
       if (renamed || resetHistory) renameHabit(habit.id, trimmed, { resetHistory })
       if (resetHistory) toast(copy.habitResetToast)
     }
@@ -84,6 +94,14 @@ export function HabitSheet({ open, id, onClose }: { open: boolean; id?: string; 
     if (renamed) setAsk('rename')
     else save()
   }
+
+  const summary = [
+    target === 1 ? 'once a day' : `${target} times a day`,
+    offDays.length ? `${offDays.length} exception day${offDays.length > 1 ? 's' : ''}` : null,
+    slot ?? 'anytime',
+  ]
+    .filter(Boolean)
+    .join(' · ')
 
   const toggleDay = (d: number) => setOffDays((xs) => (xs.includes(d) ? xs.filter((x) => x !== d) : [...xs, d]))
 
@@ -111,38 +129,82 @@ export function HabitSheet({ open, id, onClose }: { open: boolean; id?: string; 
             />
           </div>
 
-          <div className="grid gap-2">
-            <Label>times a day</Label>
-            <Stepper
-              label="times a day"
-              value={target}
-              min={1}
-              max={20}
-              onChange={(n) => {
-                setTarget(n)
-                setOffMin((m) => Math.min(m, n))
-              }}
-            />
-          </div>
-
-          <div className="grid gap-2">
-            <Label>exception days</Label>
-            <div className="flex flex-wrap gap-2">
-              {WEEK_ORDER.map((d) => (
-                <Pill key={d} active={offDays.includes(d)} onClick={() => toggleDay(d)}>
-                  {weekdayLabel(d)}
-                </Pill>
-              ))}
-            </div>
-            {offDays.length > 0 && (
-              <div className="grid gap-2 pt-2">
-                <Label>minimum on those days</Label>
-                <div className="flex flex-wrap items-center gap-4">
-                  <Stepper label="minimum on exception days" value={Math.min(offMin, target)} min={0} max={target} onChange={setOffMin} />
-                  <span className="text-sm text-muted">{offMin === 0 ? 'rest day. always counts as done.' : `${offMin} of ${target} counts as done.`}</span>
+          <div className="grid gap-4">
+            <button
+              type="button"
+              aria-expanded={more}
+              aria-controls="habit-more"
+              onClick={() => setMore((v) => !v)}
+              className="-my-2 flex h-10 w-fit items-center gap-2 font-mono text-[11px] tracking-wider text-muted uppercase hover:text-fg"
+            >
+              <motion.span animate={{ rotate: more ? 90 : 0 }} transition={{ duration: 0.24, ease: [0.3, 1.6, 0.6, 1] }}>
+                <BrandIcon name="next" className="size-3.5" />
+              </motion.span>
+              more options
+              {!more && <span className="font-sans text-[13px] tracking-normal normal-case">· {summary}</span>}
+            </button>
+            <AnimatePresence initial={false}>
+              {more && (
+                <motion.div
+                  id="habit-more"
+                  initial={{ height: 0, opacity: 0 }}
+                  animate={{ height: 'auto', opacity: 1 }}
+                  exit={{ height: 0, opacity: 0 }}
+                  transition={{ duration: 0.24, ease: [0.2, 0.8, 0.3, 1] }}
+                  className="-mx-1 overflow-hidden px-1"
+                >
+                  <div className="grid gap-6 pt-1 pb-1">
+                <div className="grid gap-2">
+                  <Label>times a day</Label>
+                  <Stepper
+                    label="times a day"
+                    value={target}
+                    min={1}
+                    max={20}
+                    onChange={(n) => {
+                      setTarget(n)
+                      setOffMin((m) => Math.min(m, n))
+                    }}
+                  />
                 </div>
-              </div>
-            )}
+
+                <div className="grid gap-2">
+                  <Label>exception days</Label>
+                  <div className="flex flex-wrap gap-2">
+                    {WEEK_ORDER.map((d) => (
+                      <Pill key={d} active={offDays.includes(d)} onClick={() => toggleDay(d)}>
+                        {weekdayLabel(d)}
+                      </Pill>
+                    ))}
+                  </div>
+                  {offDays.length > 0 && (
+                    <div className="grid gap-2 pt-2">
+                      <Label>minimum on those days</Label>
+                      <div className="flex flex-wrap items-center gap-4">
+                        <Stepper label="minimum on exception days" value={Math.min(offMin, target)} min={0} max={target} onChange={setOffMin} />
+                        <span className="text-sm text-muted">{offMin === 0 ? 'rest day. always counts as done.' : `${offMin} of ${target} counts as done.`}</span>
+                      </div>
+                    </div>
+                  )}
+                </div>
+                    <div className="grid gap-2">
+                      <Label>time of day</Label>
+                      <div className="flex flex-wrap gap-2">
+                        <Pill active={!slot} onClick={() => setSlot(undefined)}>
+                          anytime
+                        </Pill>
+                        {SLOTS.map((x) => (
+                          <Pill key={x} active={slot === x} onClick={() => setSlot(x)}>
+                            {x}
+                          </Pill>
+                        ))}
+                      </div>
+                      <span className="text-sm text-muted">Only changes the order of today’s list. Missed slots are never marked.</span>
+                    </div>
+                  </div>
+                </motion.div>
+              )}
+            </AnimatePresence>
           </div>
 
           {habit && ruleChanged && <p className="text-sm text-muted">New targets apply from today. Past days keep theirs.</p>}

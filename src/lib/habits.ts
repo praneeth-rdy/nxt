@@ -1,6 +1,6 @@
 // Pure habit logic: which rules apply on a day, and what colour a day gets. No store, no React; unit-tested.
 import { fromDayKey, type DayKey } from './dates'
-import type { Habit, HabitDay, HabitRule } from '@/store/schema'
+import type { Habit, HabitDay, HabitRule, HabitSlot } from '@/store/schema'
 
 /**
  * - `blank`   nothing to show: a future day, or before the habit started
@@ -77,6 +77,26 @@ export function withRuleFrom(rules: HabitRule[], next: Omit<HabitRule, 'from'>, 
   const rule = cleanRule(next, today)
   const kept = rules.filter((r) => r.from < today)
   return [...kept, rule]
+}
+
+export const SLOTS: HabitSlot[] = ['morning', 'afternoon', 'evening']
+export const isSlot = (x: unknown): x is HabitSlot => SLOTS.includes(x as HabitSlot)
+
+/** morning 5:00–11:59, afternoon 12:00–16:59, evening 17:00–4:59 (late night still counts as the evening before). */
+export function slotAt(now: Date = new Date()): HabitSlot {
+  const h = now.getHours()
+  if (h >= 5 && h < 12) return 'morning'
+  if (h >= 12 && h < 17) return 'afternoon'
+  return 'evening'
+}
+
+/** `now`: anytime, or its slot is now or already passed today (still open, never red until the day ends). `later`: a slot still ahead. */
+export function slotState(slot: HabitSlot | undefined, now: Date = new Date()): 'now' | 'later' {
+  if (!slot) return 'now'
+  const h = now.getHours()
+  // Before 5 am it's still the previous evening; every slot of the new day is ahead.
+  const current = h < 5 ? -1 : SLOTS.indexOf(slotAt(now))
+  return SLOTS.indexOf(slot) <= current ? 'now' : 'later'
 }
 
 export const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x)

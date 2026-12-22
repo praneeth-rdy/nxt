@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { addDayKey, todayKey, weekdayLabel } from '../src/lib/dates'
-import { addCounts, habitChecksByDay, habitStatus, ruleFor, withRuleFrom } from '../src/lib/habits'
+import { addCounts, habitChecksByDay, habitStatus, ruleFor, slotAt, slotState, withRuleFrom } from '../src/lib/habits'
 import { allDone, exportSnapshot, parseSnapshot, useData } from '../src/store/data'
 import { migrate, SCHEMA_VERSION, type Habit, type PersistedData } from '../src/store/schema'
 import { applyRows, localItems, type RemoteRow } from '../src/sync/merge'
@@ -214,5 +214,31 @@ describe('habit sync', () => {
     const { data } = applyRows(base({ habits: [habit({ target: 1, offDays: [], offMin: 0 })] }), [row({ kind: 'habit', id: 'h', deleted: true, updated_at: 5 })], 'dev')
     expect(data?.habits).toEqual([])
     expect(data?.tombstones).toEqual({ 'habit:h': 5 })
+  })
+})
+
+describe('time of day', () => {
+  const at = (h: number) => new Date(2026, 11, 22, h, 30)
+  it('splits the day into morning, afternoon and evening; late night is still evening', () => {
+    expect([4, 5, 11, 12, 16, 17, 23].map((h) => slotAt(at(h)))).toEqual(['evening', 'morning', 'morning', 'afternoon', 'afternoon', 'evening', 'evening'])
+  })
+  it('anytime and current or passed slots come first; slots ahead wait for later', () => {
+    expect(slotState(undefined, at(8))).toBe('now')
+    expect(slotState('morning', at(8))).toBe('now')
+    expect(slotState('evening', at(8))).toBe('later')
+    expect(slotState('morning', at(20))).toBe('now')
+    expect(slotState('morning', at(2))).toBe('later')
+  })
+  it('a slot is stored on the habit, synced as part of it, and can go back to anytime', () => {
+    const id = s().addHabit('stretch', { target: 1, offDays: [], offMin: 0 }, 'evening')
+    expect(s().habits[0].slot).toBe('evening')
+    const before = s().habits[0].updatedAt
+    s().setHabitSlot(id, undefined)
+    expect(s().habits[0]).not.toHaveProperty('slot')
+    expect(s().habits[0].updatedAt).toBeGreaterThan(before)
+  })
+  it('a backup with an unknown slot imports as anytime', () => {
+    const h = { ...habit({ target: 1, offDays: [], offMin: 0 }), slot: 'midnight' }
+    expect(parseSnapshot({ version: 4, tasks: [], lists: [], doneLog: {}, habits: [h] }).habits?.[0]).not.toHaveProperty('slot')
   })
 })
