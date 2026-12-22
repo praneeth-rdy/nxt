@@ -1,4 +1,5 @@
 import { format, getDaysInMonth } from 'date-fns'
+import { useLayoutEffect, useRef } from 'react'
 import { Button } from '@/components/ui/Button'
 import { Sheet } from '@/components/ui/Sheet'
 import { checkHabit } from '@/lib/actions'
@@ -67,15 +68,30 @@ export function Legend() {
 export function MonthMatrix({ habits, month, onPick, onOpen }: { habits: Habit[]; month: DayKey; onPick: (habitId: string, day: DayKey) => void; onOpen: (habitId: string) => void }) {
   const today = todayKey()
   const days = monthDays(month)
+  const scroller = useRef<HTMLDivElement>(null)
+  const names = useRef<HTMLTableCellElement>(null)
+  const todayHead = useRef<HTMLTableCellElement>(null)
+
+  // On load (and when coming back to this month) start the days at today, just right of the habit names.
+  useLayoutEffect(() => {
+    const box = scroller.current
+    const head = todayHead.current
+    if (!box || !head || !names.current) return
+    box.scrollLeft = 0
+    const gap = 4 // border-spacing-1
+    const x = head.getBoundingClientRect().left - box.getBoundingClientRect().left
+    box.scrollLeft = Math.max(0, x - names.current.offsetWidth - gap)
+  }, [month])
+
   return (
-    <div className="-mx-5 overflow-x-auto px-5 pb-2 [scrollbar-width:thin]">
+    <div ref={scroller} className="overflow-x-auto pb-2 [scrollbar-width:thin]">
       <table className="border-separate border-spacing-1">
         <caption className="sr-only">{format(fromDayKey(month), 'MMMM yyyy')}: each habit by day</caption>
         <thead>
           <tr>
-            <th scope="col" className="sticky left-0 z-10 bg-bg" />
+            <th ref={names} scope="col" className="sticky left-0 z-10 bg-bg" />
             {days.map((d) => (
-              <th key={d} scope="col" className={cn('w-7 font-mono text-[10px] font-normal text-muted', d === today && 'text-accent')}>
+              <th key={d} ref={d === today ? todayHead : undefined} scope="col" className={cn('w-7 font-mono text-[10px] font-normal text-muted', d === today && 'text-accent')}>
                 <span className="block">{weekdayLabel(fromDayKey(d).getDay())[0]}</span>
                 {fromDayKey(d).getDate()}
               </th>
