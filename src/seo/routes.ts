@@ -22,7 +22,7 @@ export const ROUTES: RouteMeta[] = [
   { path: 'later', title: 'later · nxt', description: 'Tasks you parked for tonight, tomorrow, the weekend or someday.', index: false },
   { path: 'week', title: 'week · nxt', description: 'Plan your week by dragging tasks between days.', index: false },
   { path: 'habits', title: 'habits · nxt', description: 'Your daily habits and how each month went.', index: false },
-  { path: 'streak', title: 'streak · nxt', description: 'Your daily streak and the last 15 weeks of finished tasks.', index: false },
+  { path: 'streak', title: 'streak · nxt', description: 'Your daily streak and the last 15 weeks of finished tasks and habit checks.', index: false },
   { path: 'lists', title: 'lists · nxt', description: 'Your lists, each with an emoji and a color.', index: false },
   { path: 'settings', title: 'settings · nxt', description: 'Theme, motion, haptics, and backups of your data.', index: false },
 ]

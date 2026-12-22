@@ -50,3 +50,43 @@ test('deep link survives a reload under the base path', async ({ page }) => {
   await page.reload()
   await expect(page.getByRole('heading', { name: 'week' })).toBeVisible()
 })
+
+test('habits: add with just a name, check, colour in the grid, rename with reset', async ({ page }) => {
+  await page.goto('./habits')
+  await page.getByRole('button', { name: 'skip' }).click()
+  await expect(page.getByRole('heading', { name: 'no habits yet.' })).toBeVisible()
+
+  // Simple path: a name is all it takes.
+  await page.getByRole('button', { name: 'add a habit' }).click()
+  await page.getByRole('textbox', { name: 'name' }).fill('read')
+  await page.getByRole('button', { name: 'add habit' }).click()
+  const read = page.getByRole('checkbox', { name: /^read: 0 of 1 today/ })
+  await expect(read).toBeVisible()
+  await read.click()
+  await expect(page.getByRole('checkbox', { name: /^read: 1 of 1 today/ })).toBeChecked()
+
+  // Advanced: 4 a day.
+  await page.getByRole('button', { name: /^habit$/ }).click()
+  await page.getByRole('textbox', { name: 'name' }).fill('water')
+  await page.getByRole('button', { name: /more options/ }).click()
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'more (times a day)' }).click()
+  await page.getByRole('button', { name: 'add habit' }).click()
+  const water = page.getByRole('button', { name: /^water: \d of 4 today/ })
+  await water.click()
+  await water.click()
+  await expect(page.getByRole('button', { name: /^water: 2 of 4 today/ })).toBeVisible()
+  // Today's cell in the month grid reads partly done.
+  await expect(page.getByRole('row', { name: /water/ }).getByRole('button', { name: /: 2 of 4, partly done$/ })).toBeVisible()
+
+  // Rename and reset history: today's count goes back to 0.
+  await page.getByRole('button', { name: 'edit water' }).click()
+  await page.getByRole('textbox', { name: 'name' }).fill('drink water')
+  await page.getByRole('button', { name: 'save' }).click()
+  await page.getByRole('button', { name: 'Rename and reset history' }).click()
+  await page.getByRole('button', { name: 'Reset history' }).click()
+  await expect(page.getByRole('button', { name: /^drink water: 0 of 4 today/ })).toBeVisible()
+
+  // Persisted.
+  await page.reload()
+  await expect(page.getByRole('checkbox', { name: /^read: 1 of 1 today/ })).toBeChecked()
+})

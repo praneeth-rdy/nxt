@@ -27,7 +27,7 @@ test('signed out: no Supabase requests, old data intact, a quiet sign-in entry',
   await page.goto('./')
   await expect(page.getByRole('article', { name: 'Next: from before sync' })).toBeVisible()
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('nxt:data')!))
-  expect(stored.version).toBe(3)
+  expect(stored.version).toBe(4)
   expect(stored.state.tasks[0]).toMatchObject({ id: 'oldtask001', title: 'from before sync', updatedAt: 1000 })
 
   await page.goto('./settings')

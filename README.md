@@ -20,11 +20,12 @@ nxt turns your to-do list into one big card: the next thing. Swipe right and it'
 - **Later.** Parked tasks grouped as tonight, tomorrow, this week, further out and someday. One tap brings a task back to today.
 - **Lists.** Your own lists, each with an emoji and a brand color.
 - **Week planner.** Seven day columns. Drag tasks between days, or drop them into "not scheduled".
+- **Habits.** Add a habit with just a name, or set how many times a day, exception days with a lower minimum (or a rest day) and a time of day. Tap to check, long-press to take one back. A month grid shows done, partly done and missed days, and any past day can be corrected.
 - **Streak.** Count the days in a row you finished something, see a 15-week activity grid, and keep your best run. The streak stays alive until the day is actually over.
 - **⌘K command bar.** Jump to any view, list or task, or run an action.
 - **Light and dark themes** follow your system by default. Reduced motion is respected everywhere.
 - **Installable PWA** that works offline. Your data stays in `localStorage`, and you can export or import it as JSON.
-- **Optional sync.** No account needed. If you want, sign in from settings (via [auth.praneeth-rdy.com](https://auth.praneeth-rdy.com)) to keep tasks, lists and your streak in step across devices. Settings like theme stay per device. Signed out, your data stays in this browser and nothing is sent anywhere.
+- **Optional sync.** No account needed. If you want, sign in from settings (via [auth.praneeth-rdy.com](https://auth.praneeth-rdy.com)) to keep tasks, lists, habits and your streak in step across devices. Settings like theme stay per device. Signed out, your data stays in this browser and nothing is sent anywhere.
 
 ### Keyboard
 
@@ -35,7 +36,7 @@ nxt turns your to-do list into one big card: the next thing. Swipe right and it'
 | `→` or `D` | Done (Next card) |
 | `←` or `L` | Later (Next card) |
 | `E` | Edit (Next card) |
-| `1`–`5`, `,` | Next, today, later, week, streak, settings |
+| `1`–`6`, `,` | Next, today, later, week, streak, habits, settings |
 
 ## Stack
 
