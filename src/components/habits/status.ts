@@ -21,10 +21,10 @@ export const statusWord: Record<HabitStatus, string> = {
 }
 
 /** "Mon 21 Dec: 2 of 4, partly done" (or "rest day" on an exception day with no minimum). */
-export function cellLabel(habit: Habit, day: DayKey, count: number, status: HabitStatus): string {
+export function cellLabel(habit: Habit, day: DayKey, count: number, status: HabitStatus, dismissed = false): string {
   const date = format(fromDayKey(day), 'EEE d MMM')
   if (status === 'blank') return date
   const { need, off } = needFor(ruleFor(habit, day), day)
   if (off && need === 0) return `${date}: rest day, ${count} done`
-  return `${date}: ${count} of ${need}${off ? ' (off day)' : ''}, ${statusWord[status]}`
+  return `${date}: ${count} of ${need}${off ? ' (off day)' : ''}, ${statusWord[status]}${dismissed && status === 'red' ? ' (dismissed)' : ''}`
 }

@@ -263,3 +263,37 @@ describe('time of day', () => {
     expect(parsed).not.toHaveProperty('slots')
   })
 })
+
+describe('dismiss for today', () => {
+  it('shows missed right away, even today and with some done; reaching the target still wins', () => {
+    const h = habit({ target: 4, offDays: [], offMin: 0 })
+    expect(habitStatus(h, 0, TODAY, TODAY, true)).toBe('red')
+    expect(habitStatus(h, 2, TODAY, TODAY, true)).toBe('red')
+    expect(habitStatus(h, 4, TODAY, TODAY, true)).toBe('green')
+    expect(habitStatus(h, 0, addDayKey(TODAY, 1), TODAY, true)).toBe('blank')
+  })
+
+  it('dismiss and bring back stamp the day; checking one more takes the dismissal back', () => {
+    const today = todayKey()
+    const id = s().addHabit('no junk food', { target: 1, offDays: [], offMin: 0 })
+    s().dismissHabit(id, today, true)
+    const k = `${id}:${today}`
+    expect(s().habitDays[k]).toMatchObject({ count: 0, dismissed: true })
+    const t1 = s().habitDays[k].updatedAt
+    s().dismissHabit(id, today, false)
+    expect(s().habitDays[k]).not.toHaveProperty('dismissed')
+    expect(s().habitDays[k].updatedAt).toBeGreaterThan(t1)
+    s().dismissHabit(id, today, true)
+    s().checkHabit(id, today, 1)
+    expect(s().habitDays[k]).toEqual({ count: 1, updatedAt: expect.any(Number) })
+  })
+
+  it('syncs and backs up the dismissal', () => {
+    const local = { version: SCHEMA_VERSION, tasks: [], lists: [], doneLog: {}, tombstones: {}, doneLogUpdatedAt: 0, otherDoneLogs: {}, importedDone: {}, otherImportedDone: {}, habits: [habit({ target: 1, offDays: [], offMin: 0 })], habitDays: { [`h:${MON}`]: { count: 0, dismissed: true, updatedAt: 3 } } }
+    expect(localItems(local, 'dev')).toContainEqual({ kind: 'habit_day', id: `h:${MON}`, data: { count: 0, dismissed: true }, deleted: false, updated_at: 3 })
+    const { data } = applyRows({ ...local, habitDays: {} }, [{ kind: 'habit_day', id: `h:${SUN}`, data: { count: 0, dismissed: true }, deleted: false, updated_at: 9, server_updated_at: '2026-12-23T00:00:00Z' }], 'dev')
+    expect(data?.habitDays?.[`h:${SUN}`]).toEqual({ count: 0, dismissed: true, updatedAt: 9 })
+    const snap = parseSnapshot({ version: 4, tasks: [], lists: [], doneLog: {}, habits: local.habits, habitDays: local.habitDays })
+    expect(snap.habitDays?.[`h:${MON}`]).toMatchObject({ dismissed: true })
+  })
+})

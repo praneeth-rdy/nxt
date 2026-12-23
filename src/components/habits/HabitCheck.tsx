@@ -11,7 +11,24 @@ const LONG_PRESS_MS = 450
  * Target 1: a plain check (tap toggles).
  * Target > 1: a ring that fills per check, with n/T inside. Tap adds one; long-press (or right-click) takes one back.
  */
-export function HabitCheck({ count, need, label, onAdd, onRemove }: { count: number; need: number; label: string; onAdd: () => void; onRemove: () => void }) {
+export function HabitCheck({
+  count,
+  need,
+  label,
+  dismissed = false,
+  onAdd,
+  onRemove,
+  onUndismiss,
+}: {
+  count: number
+  need: number
+  label: string
+  /** Given up on for today: a Tangerine box with a minus, like a check but missed. Tapping it takes that back. */
+  dismissed?: boolean
+  onAdd: () => void
+  onRemove: () => void
+  onUndismiss?: () => void
+}) {
   const press = useRef<{ timer?: ReturnType<typeof setTimeout>; long: boolean }>({ long: false })
   const done = need > 0 ? count >= need : count > 0
   const single = need <= 1
@@ -21,7 +38,7 @@ export function HabitCheck({ count, need, label, onAdd, onRemove }: { count: num
     clearTimeout(press.current.timer)
     press.current.timer = setTimeout(() => {
       press.current.long = true
-      if (count > 0) onRemove()
+      if (count > 0 && !dismissed) onRemove()
     }, LONG_PRESS_MS)
   }
   const cancel = () => clearTimeout(press.current.timer)
@@ -34,7 +51,7 @@ export function HabitCheck({ count, need, label, onAdd, onRemove }: { count: num
     <button
       type="button"
       aria-label={label}
-      {...(single ? { role: 'checkbox', 'aria-checked': done } : {})}
+      {...(single && !dismissed ? { role: 'checkbox', 'aria-checked': done } : {})}
       onPointerDown={start}
       onPointerUp={cancel}
       onPointerLeave={cancel}
@@ -51,7 +68,8 @@ export function HabitCheck({ count, need, label, onAdd, onRemove }: { count: num
           press.current.long = false
           return
         }
-        if (single && done) onRemove()
+        if (dismissed) onUndismiss?.()
+        else if (single && done) onRemove()
         else onAdd()
       }}
       onKeyDown={(e) => {
@@ -62,7 +80,18 @@ export function HabitCheck({ count, need, label, onAdd, onRemove }: { count: num
       }}
       className="group/check relative -m-1 grid size-14 shrink-0 touch-manipulation place-items-center rounded-full select-none [-webkit-touch-callout:none]"
     >
-      {single ? (
+      {dismissed && !done ? (
+        <motion.span
+          className="grid size-7 place-items-center rounded-check border-2 border-ink/15 bg-tangerine dark:border-tangerine"
+          initial={false}
+          animate={{ scale: [1, 1.2, 1] }}
+          transition={{ duration: 0.24, ease: POP }}
+        >
+          <svg viewBox="0 0 16 16" className="size-4" aria-hidden="true">
+            <motion.path d="M3.5 8h9" fill="none" stroke="#15131A" strokeWidth="3" strokeLinecap="round" initial={{ pathLength: 0 }} animate={{ pathLength: 1 }} transition={{ duration: 0.2, ease: 'easeOut' }} />
+          </svg>
+        </motion.span>
+      ) : single ? (
         <motion.span
           className={cn(
             'grid size-7 place-items-center rounded-check border-2 transition-colors duration-100',

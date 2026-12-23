@@ -46,7 +46,7 @@ export function localItems(data: PersistedData, deviceId: string): SyncItem[] {
   for (const t of data.tasks) items.push({ kind: 'task', id: t.id, data: t, deleted: false, updated_at: t.updatedAt })
   for (const l of data.lists) items.push({ kind: 'list', id: l.id, data: l, deleted: false, updated_at: l.updatedAt })
   for (const h of data.habits ?? []) items.push({ kind: 'habit', id: h.id, data: h, deleted: false, updated_at: h.updatedAt })
-  for (const [k, d] of Object.entries(data.habitDays ?? {})) items.push({ kind: 'habit_day', id: k, data: { count: d.count }, deleted: false, updated_at: d.updatedAt })
+  for (const [k, d] of Object.entries(data.habitDays ?? {})) items.push({ kind: 'habit_day', id: k, data: d.dismissed ? { count: d.count, dismissed: true } : { count: d.count }, deleted: false, updated_at: d.updatedAt })
   for (const [k, at] of Object.entries(data.tombstones)) {
     const i = k.indexOf(':')
     if (i > 0) items.push({ kind: k.slice(0, i), id: k.slice(i + 1), data: null, deleted: true, updated_at: at })
@@ -141,7 +141,7 @@ export function applyRows(data: PersistedData, rows: RemoteRow[], deviceId: stri
           continue
         }
         if (isHabit) habits.set(r.id, { ...(r.data as Habit), id: r.id, updatedAt: r.updated_at })
-        else habitDays[r.id] = { count: count!, updatedAt: r.updated_at } satisfies HabitDay
+        else habitDays[r.id] = { count: count!, ...(isObj(r.data) && r.data.dismissed === true ? { dismissed: true } : {}), updatedAt: r.updated_at } satisfies HabitDay
         if (k in tombstones) {
           delete tombstones[k]
           changedTombs = true

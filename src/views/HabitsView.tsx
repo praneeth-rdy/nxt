@@ -9,15 +9,18 @@ import { HabitSheet } from '@/components/habits/HabitSheet'
 import { PageHeader } from '@/components/PageHeader'
 import { Button } from '@/components/ui/Button'
 import { Chip } from '@/components/ui/Chip'
-import { checkHabit } from '@/lib/actions'
+import * as Menu from '@radix-ui/react-dropdown-menu'
+import { checkHabit, dismissHabit } from '@/lib/actions'
 import { cn } from '@/lib/cn'
+import { usingKeyboard } from '@/lib/inputModality'
 import { copy } from '@/lib/copy'
 import { dayKey, fromDayKey, todayKey, type DayKey } from '@/lib/dates'
-import { countOn, needFor, nextSlot, ruleFor, slotsOf, slotsSummary, slotState } from '@/lib/habits'
+import { countOn, dismissedOn, needFor, nextSlot, ruleFor, slotsOf, slotsSummary, slotState } from '@/lib/habits'
 import { useData } from '@/store/data'
 import type { Habit } from '@/store/schema'
 
 const SPRING = [0.3, 1.3, 0.6, 1] as const
+const menuItem = 'flex h-10 cursor-pointer items-center rounded-[10px] px-3 outline-none select-none data-highlighted:bg-surface-2'
 
 export function HabitsView() {
   const habits = useData((s) => s.habits)
@@ -37,7 +40,8 @@ export function HabitsView() {
   // Time of day only orders the list: anytime and current/earlier slots first, slots still ahead in "later today", done ones sink.
   const habitDays = useData((s) => s.habitDays)
   const groups = (() => {
-    const isDone = (h: Habit) => countOn(habitDays, h.id, today) >= needFor(ruleFor(h, today), today).need
+    // Dismissed habits settle at the bottom with the done ones: nothing more to do today.
+    const isDone = (h: Habit) => countOn(habitDays, h.id, today) >= needFor(ruleFor(h, today), today).need || dismissedOn(habitDays, h.id, today)
     const now: Habit[] = []
     const later: Habit[] = []
     // A habit goes by its next unchecked repetition: one set for morning + evening waits under "later today" once the morning one is checked.
@@ -175,6 +179,7 @@ export function HabitsView() {
 
 function TodayRow({ habit, today, onEdit, onOpen }: { habit: Habit; today: DayKey; onEdit: () => void; onOpen: () => void }) {
   const count = useData((s) => countOn(s.habitDays, habit.id, today))
+  const dismissed = useData((s) => dismissedOn(s.habitDays, habit.id, today))
   const rule = ruleFor(habit, today)
   const { need, off } = needFor(rule, today)
   const done = need === 0 ? true : count >= need
@@ -191,20 +196,60 @@ function TodayRow({ habit, today, onEdit, onOpen }: { habit: Habit; today: DayKe
       <HabitCheck
         count={count}
         need={need === 0 ? 1 : need}
-        label={`${habit.name}: ${count} of ${need === 0 ? rule.target : need} today${off ? (need === 0 ? ', rest day' : ', exception day') : ''}`}
+        label={
+          dismissed && !done
+            ? `${habit.name}: dismissed for today. Tap to bring it back`
+            : `${habit.name}: ${count} of ${need === 0 ? rule.target : need} today${off ? (need === 0 ? ', rest day' : ', exception day') : ''}`
+        }
+        dismissed={dismissed}
         onAdd={() => checkHabit(habit.id, today, 1)}
         onRemove={() => checkHabit(habit.id, today, -1)}
+        onUndismiss={() => useData.getState().dismissHabit(habit.id, today, false)}
       />
       <button type="button" onClick={onOpen} className="min-w-0 flex-1 text-left">
-        <span className={cn('block truncate text-[15px] font-medium', done && 'text-muted')}>{habit.name}</span>
+        <span className={cn('block truncate text-[15px] font-medium', (done || dismissed) && 'text-muted')}>{habit.name}</span>
         <span className="flex flex-wrap items-center gap-1.5 pt-0.5">
           {meta && <span className="text-[13px] text-muted">{meta}</span>}
           {off && <Chip tone="later">{need === 0 ? 'rest day' : `exception day · min ${need}`}</Chip>}
         </span>
       </button>
-      <Button variant="ghost" size="sm" aria-label={`edit ${habit.name}`} onClick={onEdit}>
-        <BrandIcon name="settings" className="size-4" />
-      </Button>
+      <Menu.Root>
+        <Menu.Trigger asChild>
+          <Button variant="ghost" size="sm" aria-label={`more for ${habit.name}`}>
+            <svg viewBox="0 0 16 16" className="size-4" fill="currentColor" aria-hidden="true">
+              <circle cx="3" cy="8" r="1.5" />
+              <circle cx="8" cy="8" r="1.5" />
+              <circle cx="13" cy="8" r="1.5" />
+            </svg>
+          </Button>
+        </Menu.Trigger>
+        <Menu.Portal>
+          <Menu.Content
+            align="end"
+            sideOffset={6}
+            onCloseAutoFocus={(e) => {
+              // Back to the ⋯ button only for keyboard users; after a click it would leave a stray ring.
+              if (!usingKeyboard()) e.preventDefault()
+            }}
+            className="z-50 min-w-48 rounded-row bg-surface p-1.5 text-[15px] shadow-[0_24px_60px_-20px_rgb(21_19_26/0.4)] ring-1 ring-line"
+          >
+            <Menu.Item onSelect={onEdit} className={menuItem}>
+              edit
+            </Menu.Item>
+            {dismissed ? (
+              <Menu.Item onSelect={() => useData.getState().dismissHabit(habit.id, today, false)} className={menuItem}>
+                bring back for today
+              </Menu.Item>
+            ) : (
+              !done && (
+                <Menu.Item onSelect={() => dismissHabit(habit.id, today)} className={menuItem}>
+                  dismiss for today
+                </Menu.Item>
+              )
+            )}
+          </Menu.Content>
+        </Menu.Portal>
+      </Menu.Root>
     </motion.li>
   )
 }

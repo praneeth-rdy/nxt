@@ -34,15 +34,18 @@ export function needFor(rule: HabitRule, day: DayKey): { need: number; off: bool
  * Exception day (minimum M): M = 0 always green; otherwise 0 red, 1…M−1 amber, M+ green.
  * Today at 0 is `pending`, never red, until the day ends.
  */
-export function habitStatus(habit: Pick<Habit, 'rules' | 'startDay'>, count: number, day: DayKey, today: DayKey): HabitStatus {
+export function habitStatus(habit: Pick<Habit, 'rules' | 'startDay'>, count: number, day: DayKey, today: DayKey, dismissed = false): HabitStatus {
   if (day > today || day < habit.startDay) return 'blank'
   const { need } = needFor(ruleFor(habit, day), day)
   if (count >= need) return 'green'
+  // Dismissed: missed right away, even today and even with some done.
+  if (dismissed) return 'red'
   if (count > 0) return 'amber'
   return day === today ? 'pending' : 'red'
 }
 
 export const countOn = (habitDays: Record<string, HabitDay>, habitId: string, day: DayKey) => habitDays[`${habitId}:${day}`]?.count ?? 0
+export const dismissedOn = (habitDays: Record<string, HabitDay>, habitId: string, day: DayKey) => !!habitDays[`${habitId}:${day}`]?.dismissed
 
 /** Habit checks per day across the given habits (each check counts as activity for the streak). */
 export function habitChecksByDay(habits: Pick<Habit, 'id'>[], habitDays: Record<string, HabitDay>): Record<DayKey, number> {

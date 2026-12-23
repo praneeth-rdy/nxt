@@ -34,6 +34,7 @@ export const copy = {
   emptyHabits: { title: 'no habits yet.', body: 'add one small thing you want to do every day.' },
   habitsKicker: 'small things, every day.',
   habitDeletedToast: 'habit removed.',
+  habitDismissedToast: (name: string) => `${name}: let go for today.`,
   habitResetToast: 'history cleared. fresh start from today.',
   habitAllDone: 'all habits done today. W.',
 

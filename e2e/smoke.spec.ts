@@ -78,8 +78,19 @@ test('habits: add with just a name, check, colour in the grid, rename with reset
   // Today's cell in the month grid reads partly done.
   await expect(page.getByRole('row', { name: /water/ }).getByRole('button', { name: /: 2 of 4, partly done$/ })).toBeVisible()
 
+  // Dismiss for today from the ⋯ menu: missed right away; tapping the check brings it back.
+  await page.getByRole('button', { name: 'more for read' }).click()
+  await expect(page.getByRole('menuitem', { name: 'dismiss for today' })).toHaveCount(0) // already done
+  await page.keyboard.press('Escape')
+  await page.getByRole('button', { name: 'more for water' }).click()
+  await page.getByRole('menuitem', { name: 'dismiss for today' }).click()
+  await expect(page.getByRole('row', { name: /water/ }).getByRole('button', { name: /: 2 of 4, missed \(dismissed\)$/ })).toBeVisible()
+  await page.getByRole('button', { name: 'water: dismissed for today. Tap to bring it back' }).click()
+  await expect(page.getByRole('button', { name: /^water: 2 of 4 today/ })).toBeVisible()
+
   // Rename and reset history: today's count goes back to 0.
-  await page.getByRole('button', { name: 'edit water' }).click()
+  await page.getByRole('button', { name: 'more for water' }).click()
+  await page.getByRole('menuitem', { name: 'edit' }).click()
   await page.getByRole('textbox', { name: 'name' }).fill('drink water')
   await page.getByRole('button', { name: 'save' }).click()
   await page.getByRole('button', { name: 'Rename and reset history' }).click()

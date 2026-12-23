@@ -43,6 +43,8 @@ interface DataState extends PersistedData {
   setHabitSlots: (id: string, slots: (HabitSlot | null)[]) => void
   /** Adds `by` (+1 or −1) to a day's count, never below 0. */
   checkHabit: (id: string, day: DayKey, by: number) => void
+  /** Give up on a habit for one day (it shows missed right away), or take that back. */
+  dismissHabit: (id: string, day: DayKey, dismissed: boolean) => void
   deleteHabit: (id: string) => RemovedHabit | undefined
   restoreHabit: (removed: RemovedHabit) => void
   reorderHabits: (ids: string[]) => void
@@ -297,8 +299,23 @@ export const useData = create<DataState>()(
           const prev = s.habitDays[k]
           const count = Math.max(0, (prev?.count ?? 0) + by)
           if (count === (prev?.count ?? 0)) return {}
+          // Checking one more takes a dismissal back: it's being done after all.
+          const dismissed = by < 0 && prev?.dismissed ? { dismissed: true } : {}
           return {
-            habitDays: { ...s.habitDays, [k]: { count, updatedAt: after(prev?.updatedAt, s.tombstones[`habit_day:${k}`]) } },
+            habitDays: { ...s.habitDays, [k]: { count, ...dismissed, updatedAt: after(prev?.updatedAt, s.tombstones[`habit_day:${k}`]) } },
+            tombstones: unbury(s.tombstones, `habit_day:${k}`),
+          }
+        }),
+
+      dismissHabit: (id, day, dismissed) =>
+        setState((s) => {
+          if (!s.habits.some((h) => h.id === id)) return {}
+          const k = habitDayKey(id, day)
+          const prev = s.habitDays[k]
+          if (!!prev?.dismissed === dismissed) return {}
+          const { dismissed: _d, ...rest } = prev ?? { count: 0, updatedAt: 0 }
+          return {
+            habitDays: { ...s.habitDays, [k]: { ...rest, ...(dismissed ? { dismissed: true } : {}), updatedAt: after(prev?.updatedAt, s.tombstones[`habit_day:${k}`]) } },
             tombstones: unbury(s.tombstones, `habit_day:${k}`),
           }
         }),
@@ -369,7 +386,7 @@ export const useData = create<DataState>()(
             tasks: snap.tasks.map((t) => ({ ...t, updatedAt: fresh(`task:${t.id}`) })),
             lists: snap.lists.map((l) => ({ ...l, updatedAt: fresh(`list:${l.id}`) })),
             habits: snapHabits.map((h) => ({ ...h, updatedAt: fresh(`habit:${h.id}`) })),
-            habitDays: Object.fromEntries(Object.entries(snapDays).map(([k, d]) => [k, { count: d.count, updatedAt: fresh(`habit_day:${k}`) }])),
+            habitDays: Object.fromEntries(Object.entries(snapDays).map(([k, d]) => [k, { count: d.count, ...(d.dismissed ? { dismissed: true } : {}), updatedAt: fresh(`habit_day:${k}`) }])),
             doneLog: {},
             importedDone: { ...(snap.doneLog ?? {}) },
             doneLogUpdatedAt: now,
@@ -514,7 +531,7 @@ export function parseSnapshot(raw: unknown): DataSnapshot {
   if (isObj(o.habitDays))
     for (const [k, d] of Object.entries(o.habitDays)) {
       const i = k.indexOf(':')
-      if (i > 0 && ids.has(k.slice(0, i)) && isObj(d) && typeof d.count === 'number' && d.count >= 0) habitDays[k] = { count: Math.floor(d.count), updatedAt: 0 }
+      if (i > 0 && ids.has(k.slice(0, i)) && isObj(d) && typeof d.count === 'number' && d.count >= 0) habitDays[k] = { count: Math.floor(d.count), ...(d.dismissed === true ? { dismissed: true } : {}), updatedAt: 0 }
     }
   return { version: SCHEMA_VERSION, tasks, lists, doneLog: o.doneLog && typeof o.doneLog === 'object' ? o.doneLog : {}, habits, habitDays }
 }

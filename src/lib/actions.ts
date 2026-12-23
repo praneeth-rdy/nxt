@@ -68,3 +68,12 @@ export function deleteHabit(id: string) {
   if (!removed) return
   toast(copy.habitDeletedToast, { action: { label: 'undo', onClick: () => useData.getState().restoreHabit(removed) } })
 }
+
+/** Gives up on a habit for a day: it shows missed right away. Undo from the toast, the check, or the menu. */
+export function dismissHabit(id: string, day: string) {
+  const { dismissHabit, habits } = useData.getState()
+  const name = habits.find((h) => h.id === id)?.name
+  dismissHabit(id, day, true)
+  tapHaptic(8)
+  toast(copy.habitDismissedToast(name ?? 'habit'), { action: { label: 'undo', onClick: () => useData.getState().dismissHabit(id, day, false) } })
+}

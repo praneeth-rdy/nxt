@@ -71,6 +71,8 @@ export interface Habit {
 /** How many times a habit was done on one day. Keyed `<habitId>:<YYYY-MM-DD>` so sync merges per day. */
 export interface HabitDay {
   count: number
+  /** Given up on for the day (e.g. "no junk food" already broken): shows missed right away until it's done. */
+  dismissed?: boolean
   /** Last local edit (epoch ms). */
   updatedAt: number
 }

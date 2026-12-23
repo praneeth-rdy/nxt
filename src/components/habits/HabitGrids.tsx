@@ -5,7 +5,7 @@ import { Sheet } from '@/components/ui/Sheet'
 import { checkHabit } from '@/lib/actions'
 import { cn } from '@/lib/cn'
 import { dayKey, fromDayKey, todayKey, WEEK_ORDER, weekdayLabel, type DayKey } from '@/lib/dates'
-import { countOn, habitStatus, needFor, ruleFor, type HabitStatus } from '@/lib/habits'
+import { countOn, dismissedOn, habitStatus, needFor, ruleFor, type HabitStatus } from '@/lib/habits'
 import { useData } from '@/store/data'
 import type { Habit } from '@/store/schema'
 import { cellLabel, statusFill } from './status'
@@ -19,8 +19,9 @@ export function monthDays(month: DayKey): DayKey[] {
 
 function Cell({ habit, day, today, onPick, size = 'sm' }: { habit: Habit; day: DayKey; today: DayKey; onPick: (day: DayKey) => void; size?: 'sm' | 'lg' }) {
   const count = useData((s) => countOn(s.habitDays, habit.id, day))
-  const status = habitStatus(habit, count, day, today)
-  const label = cellLabel(habit, day, count, status)
+  const dismissed = useData((s) => dismissedOn(s.habitDays, habit.id, day))
+  const status = habitStatus(habit, count, day, today, dismissed)
+  const label = cellLabel(habit, day, count, status, dismissed)
   const editable = status !== 'blank'
   const isToday = day === today
   // Big calendar shows the date; the matrix cells stay plain colour (labels carry the detail for screen readers).
@@ -145,9 +146,10 @@ export function HabitCalendar({ habit, month, onPick }: { habit: Habit; month: D
 export function DaySheet({ habitId, day, onClose }: { habitId?: string; day?: DayKey; onClose: () => void }) {
   const habit = useData((s) => s.habits.find((h) => h.id === habitId))
   const count = useData((s) => (habitId && day ? countOn(s.habitDays, habitId, day) : 0))
+  const dismissed = useData((s) => (habitId && day ? dismissedOn(s.habitDays, habitId, day) : false))
   const open = !!habit && !!day
   const info = habit && day ? needFor(ruleFor(habit, day), day) : undefined
-  const status = habit && day ? habitStatus(habit, count, day, todayKey()) : 'blank'
+  const status = habit && day ? habitStatus(habit, count, day, todayKey(), dismissed) : 'blank'
   return (
     <Sheet
       open={open}
