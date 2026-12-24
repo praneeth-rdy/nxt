@@ -106,13 +106,15 @@ test('many habits: only the content pane scrolls, never the window', async ({ pa
   await page.goto('./habits')
   await page.getByRole('button', { name: 'skip' }).click()
   await page.evaluate(() => {
-    const raw = JSON.parse(localStorage.getItem('nxt:data')!)
+    const raw = JSON.parse(localStorage.getItem('nxt:data') ?? '{"state":{},"version":4}')
     const day = new Date().toISOString().slice(0, 10)
     raw.state.habits = Array.from({ length: 30 }, (_, i) => ({ id: `h${i}`, name: `habit ${i + 1}`, order: i, startDay: day, rules: [{ from: day, target: 1, offDays: [], offMin: 0 }], createdAt: i, updatedAt: i }))
     localStorage.setItem('nxt:data', JSON.stringify(raw))
   })
   await page.reload()
   await expect(page.getByRole('heading', { name: 'habits' })).toBeVisible()
+  // Let the screen's entrance spring settle: while it runs, its transform hides the problem.
+  await page.waitForTimeout(1200)
   // Nothing positioned inside the pane (e.g. the grid's screen-reader caption) may stretch the page.
   const { scrollHeight, innerHeight } = await page.evaluate(() => ({ scrollHeight: document.scrollingElement!.scrollHeight, innerHeight: window.innerHeight }))
   expect(scrollHeight).toBeLessThanOrEqual(innerHeight)

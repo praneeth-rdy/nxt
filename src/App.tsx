@@ -98,8 +98,9 @@ export function App() {
           unstyled: true,
           classNames: {
             toast: 'flex w-full items-center gap-3 rounded-full bg-ink py-2 pr-2 pl-5 text-[15px] text-oat shadow-[0_16px_40px_-16px_rgb(21_19_26/0.6)] dark:bg-oat dark:text-ink md:w-[380px]',
-            title: 'flex-1 font-medium',
-            actionButton: 'h-9 rounded-full bg-tangerine px-4 text-sm font-semibold text-ink',
+            title: 'min-w-0 flex-1 font-medium leading-snug',
+            // Never squeezed by a long message: the text wraps instead.
+            actionButton: 'h-9 shrink-0 rounded-full bg-tangerine px-4 text-sm font-semibold whitespace-nowrap text-ink',
           },
         }}
       />
