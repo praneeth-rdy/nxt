@@ -81,6 +81,11 @@
   #root {
     height: 100%;
   }
+  /* The app scrolls inside its own panes, never the window. Without this on the root, a trackpad swipe over a
+     part that can't scroll (e.g. the sidebar) rubber-bands the whole page on macOS. */
+  html {
+    overscroll-behavior: none;
+  }
   body {
     background: var(--bg);
     color: var(--fg);
