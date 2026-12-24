@@ -85,7 +85,7 @@ export function MonthMatrix({ habits, month, onPick, onOpen }: { habits: Habit[]
   }, [month])
 
   return (
-    <div ref={scroller} className="overflow-x-auto pb-2 [scrollbar-width:thin]">
+    <div ref={scroller} className="relative overflow-x-auto pb-2 [scrollbar-width:thin]">
       <table className="border-separate border-spacing-1">
         <caption className="sr-only">{format(fromDayKey(month), 'MMMM yyyy')}: each habit by day</caption>
         <thead>

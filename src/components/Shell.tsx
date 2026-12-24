@@ -127,7 +127,7 @@ export function Shell() {
           )}
         </AnimatePresence>
 
-        <main className="min-h-0 flex-1 overflow-y-auto pb-32 md:pb-10">
+        <main className="relative min-h-0 flex-1 overflow-y-auto pb-32 md:pb-10">
           {/* Each screen springs in on its own, with no exit to wait on, and it never starts invisible: if animation
               frames are paused (e.g. the tab was hidden mid-transition), the screen still shows, just 10px low. */}
           <motion.div
