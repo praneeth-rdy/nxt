@@ -119,3 +119,33 @@ test('many habits: only the content pane scrolls, never the window', async ({ pa
   const { scrollHeight, innerHeight } = await page.evaluate(() => ({ scrollHeight: document.scrollingElement!.scrollHeight, innerHeight: window.innerHeight }))
   expect(scrollHeight).toBeLessThanOrEqual(innerHeight)
 })
+
+test('weekly habit: on its day it leads the list, on other days it waits under coming up', async ({ page }) => {
+  await page.goto('./habits')
+  await page.getByRole('button', { name: 'skip' }).click()
+  const today = new Date().getDay()
+  const labels = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat']
+
+  const add = async (name: string, weekday: number) => {
+    await page.getByRole('button', { name: /^(add a habit|habit)$/ }).first().click()
+    await page.getByRole('textbox', { name: 'name' }).fill(name)
+    await page.getByRole('button', { name: /more options/ }).click()
+    await page.getByRole('button', { name: 'weekly', exact: true }).click()
+    // Starts on today's weekday; switch to the one we want.
+    if (weekday !== today) {
+      await page.getByRole('button', { name: labels[weekday], exact: true }).click()
+      await page.getByRole('button', { name: labels[today], exact: true }).click()
+    }
+    await page.getByRole('button', { name: 'add habit' }).click()
+  }
+
+  await add('water plants', today)
+  await add('deep clean', (today + 2) % 7)
+
+  await expect(page.getByRole('checkbox', { name: /^water plants: 0 of 1 today/ })).toBeVisible()
+  await expect(page.getByRole('checkbox', { name: /^deep clean/ })).toHaveCount(0)
+  await page.getByRole('button', { name: /coming up · 1/ }).click()
+  const comingUp = page.locator('#coming-up')
+  await expect(comingUp.getByText('deep clean')).toBeVisible()
+  await expect(comingUp.getByText(`weekly · ${labels[(today + 2) % 7]}`)).toBeVisible()
+})

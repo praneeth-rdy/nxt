@@ -20,7 +20,7 @@ nxt turns your to-do list into one big card: the next thing. Swipe right and it'
 - **Later.** Parked tasks grouped as tonight, tomorrow, this week, further out and someday. One tap brings a task back to today.
 - **Lists.** Your own lists, each with an emoji and a brand color.
 - **Week planner.** Seven day columns. Drag tasks between days, or drop them into "not scheduled".
-- **Habits.** Add a habit with just a name, or set how many times a day, exception days with a lower minimum (or a rest day) and a time of day. Tap to check, long-press to take one back. A month grid shows done, partly done and missed days, and any past day can be corrected.
+- **Habits.** Add a habit with just a name, or make it weekly (on chosen weekdays) or monthly (on a date; the last day in shorter months), or set how many times a day, exception days with a lower minimum (or a rest day) and a time of day. Tap to check, long-press to take one back. A month grid shows done, partly done and missed days, and any past day can be corrected.
 - **Streak.** Count the days in a row you finished something, see a 15-week activity grid, and keep your best run. The streak stays alive until the day is actually over.
 - **⌘K command bar.** Jump to any view, list or task, or run an action.
 - **Light and dark themes** follow your system by default. Reduced motion is respected everywhere.

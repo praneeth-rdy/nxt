@@ -1,6 +1,7 @@
 // Pure habit logic: which rules apply on a day, and what colour a day gets. No store, no React; unit-tested.
-import { fromDayKey, type DayKey } from './dates'
-import type { Habit, HabitDay, HabitRule, HabitSlot } from '@/store/schema'
+import { getDaysInMonth } from 'date-fns'
+import { addDayKey, fromDayKey, type DayKey } from './dates'
+import type { Habit, HabitDay, HabitFreq, HabitRule, HabitSlot } from '@/store/schema'
 
 /**
  * - `blank`   nothing to show: a future day, or before the habit started
@@ -8,8 +9,9 @@ import type { Habit, HabitDay, HabitRule, HabitSlot } from '@/store/schema'
  * - `red`     missed
  * - `amber`   partly done
  * - `green`   done (or a rest day)
+ * - `none`    a weekly or monthly habit that isn't on this day
  */
-export type HabitStatus = 'blank' | 'pending' | 'red' | 'amber' | 'green'
+export type HabitStatus = 'blank' | 'pending' | 'red' | 'amber' | 'green' | 'none'
 
 /** The rules in effect on `day`: the last one starting on or before it (the first rule if `day` is earlier). */
 export function ruleFor(habit: Pick<Habit, 'rules'>, day: DayKey): HabitRule {
@@ -20,7 +22,30 @@ export function ruleFor(habit: Pick<Habit, 'rules'>, day: DayKey): HabitRule {
 
 export const weekdayOf = (day: DayKey) => fromDayKey(day).getDay()
 
-export const isOffDay = (rule: HabitRule, day: DayKey) => rule.offDays.includes(weekdayOf(day))
+export const freqOf = (rule: Pick<HabitRule, 'freq'>): HabitFreq => rule.freq ?? 'daily'
+
+/** The day a monthly habit falls on in `day`'s month: its date, or the month's last day when the month is shorter. */
+export function monthlyDayIn(monthDay: number, day: DayKey): number {
+  return Math.min(monthDay, getDaysInMonth(fromDayKey(day)))
+}
+
+/** Whether the habit is on for `day`: always for daily, on its weekdays for weekly, on its date for monthly. */
+export function isScheduled(rule: HabitRule, day: DayKey): boolean {
+  if (rule.freq === 'weekly') return (rule.weekDays ?? []).includes(weekdayOf(day))
+  if (rule.freq === 'monthly') return fromDayKey(day).getDate() === monthlyDayIn(rule.monthDay ?? 1, day)
+  return true
+}
+
+/** The next day from `from` (inclusive) the habit is on, looking up to ~2 months ahead. */
+export function nextScheduled(habit: Pick<Habit, 'rules'>, from: DayKey): DayKey | undefined {
+  for (let i = 0; i < 64; i++) {
+    const d = addDayKey(from, i)
+    if (isScheduled(ruleFor(habit, d), d)) return d
+  }
+  return undefined
+}
+
+export const isOffDay = (rule: HabitRule, day: DayKey) => !rule.freq && rule.offDays.includes(weekdayOf(day))
 
 /** How many are needed on `day` to turn green, and whether it's an exception day. */
 export function needFor(rule: HabitRule, day: DayKey): { need: number; off: boolean } {
@@ -36,7 +61,9 @@ export function needFor(rule: HabitRule, day: DayKey): { need: number; off: bool
  */
 export function habitStatus(habit: Pick<Habit, 'rules' | 'startDay'>, count: number, day: DayKey, today: DayKey, dismissed = false): HabitStatus {
   if (day > today || day < habit.startDay) return 'blank'
-  const { need } = needFor(ruleFor(habit, day), day)
+  const rule = ruleFor(habit, day)
+  if (!isScheduled(rule, day)) return 'none'
+  const { need } = needFor(rule, day)
   if (count >= need) return 'green'
   // Dismissed: missed right away, even today and even with some done.
   if (dismissed) return 'red'
@@ -69,6 +96,15 @@ export function addCounts(...logs: Record<DayKey, number>[]): Record<DayKey, num
 
 /** Keeps a rule's numbers in range: target ≥ 1, 0 ≤ offMin ≤ target, weekdays 0–6 without repeats. */
 export function cleanRule(r: Omit<HabitRule, 'from'>, from: DayKey): HabitRule {
+  // Weekly and monthly are a single check on their day: no repeats, no exceptions.
+  if (r.freq === 'weekly') {
+    const weekDays = [...new Set((r.weekDays ?? []).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort()
+    return { from, target: 1, offDays: [], offMin: 0, freq: 'weekly', weekDays: weekDays.length ? weekDays : [fromDayKey(from).getDay()] }
+  }
+  if (r.freq === 'monthly') {
+    const monthDay = Math.max(1, Math.min(31, Math.round(r.monthDay ?? 0) || fromDayKey(from).getDate()))
+    return { from, target: 1, offDays: [], offMin: 0, freq: 'monthly', monthDay }
+  }
   const target = Math.max(1, Math.min(99, Math.round(r.target) || 1))
   const offDays = [...new Set(r.offDays.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort()
   const offMin = Math.max(0, Math.min(target, Math.round(r.offMin) || 0))

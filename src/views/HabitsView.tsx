@@ -15,7 +15,8 @@ import { cn } from '@/lib/cn'
 import { usingKeyboard } from '@/lib/inputModality'
 import { copy } from '@/lib/copy'
 import { dayKey, fromDayKey, todayKey, type DayKey } from '@/lib/dates'
-import { countOn, dismissedOn, needFor, nextSlot, ruleFor, slotsOf, slotsSummary, slotState } from '@/lib/habits'
+import { countOn, dismissedOn, freqOf, isScheduled, needFor, nextScheduled, nextSlot, ruleFor, slotsOf, slotsSummary, slotState } from '@/lib/habits'
+import { cadenceLabel, nextDayLabel } from '@/components/habits/status'
 import { useData } from '@/store/data'
 import type { Habit } from '@/store/schema'
 
@@ -31,8 +32,15 @@ export function HabitsView() {
   const [focus, setFocus] = useState<string | null>(null)
   const [month, setMonth] = useState(today.slice(0, 7) + '-01')
 
+  // Weekly and monthly habits only count on their own days; on other days they wait under "coming up".
+  const due = sorted.filter((h) => isScheduled(ruleFor(h, today), today))
+  const upcoming = sorted
+    .filter((h) => !isScheduled(ruleFor(h, today), today))
+    .map((h) => ({ habit: h, next: nextScheduled(h, today) }))
+    .sort((a, b) => (a.next ?? '9999').localeCompare(b.next ?? '9999'))
+  const [showUpcoming, setShowUpcoming] = useState(false)
   const doneCount = useData((s) =>
-    sorted.filter((h) => {
+    due.filter((h) => {
       const { need } = needFor(ruleFor(h, today), today)
       return countOn(s.habitDays, h.id, today) >= need
     }).length,
@@ -45,14 +53,17 @@ export function HabitsView() {
     const now: Habit[] = []
     const later: Habit[] = []
     // A habit goes by its next unchecked repetition: one set for morning + evening waits under "later today" once the morning one is checked.
-    for (const h of sorted) {
+    for (const h of due) {
       const target = ruleFor(h, today).target
       const next = nextSlot(h, countOn(habitDays, h.id, today), target)
       ;(!isDone(h) && slotState(next) === 'later' ? later : now).push(h)
     }
-    now.sort((a, b) => Number(isDone(a)) - Number(isDone(b)))
+    // Done ones sink; among the rest, weekly and monthly habits due today go first: they come round rarely and are easy to miss.
+    const rank = (h: Habit) => (isDone(h) ? 2 : freqOf(ruleFor(h, today)) === 'daily' ? 1 : 0)
+    now.sort((a, b) => rank(a) - rank(b))
     return { now, later }
   })()
+  const hasNonDaily = sorted.some((h) => h.rules.some((r) => freqOf(r) !== 'daily'))
   const focused = sorted.find((h) => h.id === focus)
   const thisMonth = month === today.slice(0, 7) + '-01'
   const shift = (n: number) => setMonth(dayKey(addMonths(fromDayKey(month), n)))
@@ -63,7 +74,7 @@ export function HabitsView() {
         {sorted.length > 0 && (
           <div className="flex items-center gap-3">
             <p className="font-mono text-sm text-muted">
-              <span className="text-fg">{doneCount}</span>/{sorted.length} today
+              <span className="text-fg">{doneCount}</span>/{due.length} today
             </p>
             <Button variant="primary" size="sm" onClick={() => setEditing({})}>
               <BrandIcon name="quick-add" className="size-4" /> habit
@@ -85,7 +96,7 @@ export function HabitsView() {
               today · {format(new Date(), 'EEE d MMM').toLowerCase()}
             </h2>
             <AnimatePresence>
-              {doneCount === sorted.length && (
+              {due.length > 0 && doneCount === due.length && (
                 <motion.p
                   initial={{ opacity: 0, y: -6 }}
                   animate={{ opacity: 1, y: 0 }}
@@ -113,7 +124,53 @@ export function HabitsView() {
                 </ul>
               </>
             )}
-            <p className="pt-2 text-xs text-muted">Tap to add one. Long-press to take one back.</p>
+            {due.length === 0 ? (
+              <p className="rounded-row bg-surface px-4 py-3 text-sm text-muted ring-1 ring-line">{copy.habitsNoneToday}</p>
+            ) : (
+              <p className="pt-2 text-xs text-muted">Tap to add one. Long-press to take one back.</p>
+            )}
+
+            {upcoming.length > 0 && (
+              <div className="pt-5">
+                <button
+                  type="button"
+                  onClick={() => setShowUpcoming((v) => !v)}
+                  aria-expanded={showUpcoming}
+                  aria-controls="coming-up"
+                  className="flex h-10 items-center gap-2 font-mono text-[11px] tracking-wider text-muted uppercase hover:text-fg"
+                >
+                  <motion.span animate={{ rotate: showUpcoming ? 90 : 0 }} transition={{ duration: 0.24, ease: [0.3, 1.6, 0.6, 1] }}>
+                    <BrandIcon name="next" className="size-3.5" />
+                  </motion.span>
+                  coming up · {upcoming.length}
+                </button>
+                <AnimatePresence initial={false}>
+                  {showUpcoming && (
+                    <motion.ul
+                      id="coming-up"
+                      initial={{ height: 0, opacity: 0 }}
+                      animate={{ height: 'auto', opacity: 1 }}
+                      exit={{ height: 0, opacity: 0 }}
+                      transition={{ duration: 0.24, ease: [0.2, 0.8, 0.3, 1] }}
+                      className="grid gap-2 overflow-hidden"
+                    >
+                      {upcoming.map(({ habit: h, next }) => (
+                        <li key={h.id} className="flex items-center gap-3 rounded-row bg-surface/60 py-2 pr-2 pl-4 ring-1 ring-line">
+                          <button type="button" onClick={() => setFocus(h.id)} className="min-w-0 flex-1 py-1 text-left">
+                            <span className="block truncate text-[15px] font-medium text-muted">{h.name}</span>
+                            <span className="text-[13px] text-muted">{cadenceLabel(ruleFor(h, next ?? today))}</span>
+                          </button>
+                          {next && <Chip tone="later">{nextDayLabel(next, today)}</Chip>}
+                          <Button variant="ghost" size="sm" onClick={() => setEditing({ id: h.id })} aria-label={`edit ${h.name}`}>
+                            edit
+                          </Button>
+                        </li>
+                      ))}
+                    </motion.ul>
+                  )}
+                </AnimatePresence>
+              </div>
+            )}
           </section>
 
           <section className="pt-10" aria-labelledby="month-heading">
@@ -134,7 +191,7 @@ export function HabitsView() {
                   all habits
                 </Button>
               ) : (
-                <Legend />
+                <Legend showNone={hasNonDaily} />
               )}
             </div>
 
@@ -151,7 +208,7 @@ export function HabitsView() {
                     <HabitCalendar habit={focused} month={month} onPick={(day) => setPicked({ habitId: focused.id, day })} />
                   </div>
                   <div className="pt-4">
-                    <Legend />
+                    <Legend showNone={hasNonDaily} />
                   </div>
                 </motion.div>
               ) : (
@@ -186,6 +243,7 @@ function TodayRow({ habit, today, onEdit, onOpen }: { habit: Habit; today: DayKe
   const slots = slotsOf(habit, rule.target)
   const upcoming = nextSlot(habit, count, rule.target)
   const meta = [
+    freqOf(rule) !== 'daily' ? cadenceLabel(rule) : null,
     rule.target > 1 && !off ? `${rule.target} times a day` : null,
     !slots.some(Boolean) ? null : rule.target > 1 && count > 0 && upcoming ? `next: ${upcoming}` : slotsSummary(slots),
   ]

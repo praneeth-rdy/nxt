@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { addDayKey, todayKey, weekdayLabel } from '../src/lib/dates'
-import { addCounts, habitChecksByDay, habitStatus, nextSlot, ruleFor, slotAt, slotsOf, slotsSummary, slotState, withRuleFrom } from '../src/lib/habits'
+import { addCounts, cleanRule, habitChecksByDay, habitStatus, isScheduled, nextScheduled, nextSlot, ruleFor, slotAt, slotsOf, slotsSummary, slotState, withRuleFrom } from '../src/lib/habits'
 import { allDone, exportSnapshot, parseSnapshot, useData } from '../src/store/data'
 import { migrate, SCHEMA_VERSION, type Habit, type PersistedData } from '../src/store/schema'
 import { applyRows, localItems, type RemoteRow } from '../src/sync/merge'
@@ -295,5 +295,47 @@ describe('dismiss for today', () => {
     expect(data?.habitDays?.[`h:${SUN}`]).toEqual({ count: 0, dismissed: true, updatedAt: 9 })
     const snap = parseSnapshot({ version: 4, tasks: [], lists: [], doneLog: {}, habits: local.habits, habitDays: local.habitDays })
     expect(snap.habitDays?.[`h:${MON}`]).toMatchObject({ dismissed: true })
+  })
+})
+
+describe('weekly and monthly', () => {
+  const weekly = (weekDays: number[]): Habit => ({ ...habit({ target: 1, offDays: [], offMin: 0 }), rules: [cleanRule({ target: 3, offDays: [0], offMin: 1, freq: 'weekly', weekDays }, '2026-12-01')] })
+  const monthly = (monthDay: number, from = '2026-01-01'): Habit => ({ ...habit({ target: 1, offDays: [], offMin: 0 }, from), rules: [cleanRule({ target: 1, offDays: [], offMin: 0, freq: 'monthly', monthDay }, from)] })
+
+  it('weekly is one check on its weekdays and nothing on the others', () => {
+    const h = weekly([1, 4]) // mon, thu
+    expect(h.rules[0]).toMatchObject({ target: 1, offDays: [], offMin: 0, freq: 'weekly', weekDays: [1, 4] })
+    expect(habitStatus(h, 0, MON, TODAY)).toBe('red')
+    expect(habitStatus(h, 1, MON, TODAY)).toBe('green')
+    expect(habitStatus(h, 0, '2026-12-22', TODAY)).toBe('none') // tue
+    expect(habitStatus(h, 0, '2026-12-24', TODAY)).toBe('red') // thu
+    expect(nextScheduled(h, '2026-12-22')).toBe('2026-12-24')
+  })
+
+  it('monthly falls on the last day in shorter months', () => {
+    const h = monthly(31)
+    expect(isScheduled(h.rules[0], '2026-01-31')).toBe(true)
+    expect(isScheduled(h.rules[0], '2026-02-28')).toBe(true)
+    expect(isScheduled(h.rules[0], '2026-02-27')).toBe(false)
+    expect(isScheduled(h.rules[0], '2028-02-29')).toBe(true) // leap year
+    expect(isScheduled(h.rules[0], '2026-04-30')).toBe(true)
+    expect(nextScheduled(h, '2026-02-01')).toBe('2026-02-28')
+    expect(habitStatus(h, 0, '2026-03-30', '2026-04-05')).toBe('none')
+    expect(habitStatus(h, 0, '2026-03-31', '2026-04-05')).toBe('red')
+    expect(isScheduled(monthly(15).rules[0], '2026-06-15')).toBe(true)
+  })
+
+  it('switching to weekly applies from today; past daily days keep their colours', () => {
+    const h = habit({ target: 2, offDays: [], offMin: 0 })
+    h.rules = withRuleFrom(h.rules, { target: 1, offDays: [], offMin: 0, freq: 'weekly', weekDays: [1] }, '2026-12-25')
+    expect(habitStatus(h, 1, '2026-12-22', TODAY)).toBe('amber') // daily, 1 of 2
+    expect(habitStatus(h, 0, '2026-12-29', TODAY)).toBe('none') // tue, weekly on mon
+    expect(habitStatus(h, 0, '2026-12-28', TODAY)).toBe('red') // mon
+  })
+
+  it('a weekly rule with no days falls back to the weekday it starts on; backups keep the frequency', () => {
+    expect(cleanRule({ target: 1, offDays: [], offMin: 0, freq: 'weekly', weekDays: [] }, MON)).toMatchObject({ weekDays: [1] })
+    const parsed = parseSnapshot({ version: 4, tasks: [], lists: [], doneLog: {}, habits: [monthly(31)] }).habits?.[0]
+    expect(parsed?.rules[0]).toMatchObject({ freq: 'monthly', monthDay: 31 })
   })
 })

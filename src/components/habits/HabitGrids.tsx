@@ -22,7 +22,7 @@ function Cell({ habit, day, today, onPick, size = 'sm' }: { habit: Habit; day: D
   const dismissed = useData((s) => dismissedOn(s.habitDays, habit.id, day))
   const status = habitStatus(habit, count, day, today, dismissed)
   const label = cellLabel(habit, day, count, status, dismissed)
-  const editable = status !== 'blank'
+  const editable = status !== 'blank' && status !== 'none'
   const isToday = day === today
   // Big calendar shows the date; the matrix cells stay plain colour (labels carry the detail for screen readers).
   const text = size === 'lg' ? fromDayKey(day).getDate() : null
@@ -46,12 +46,13 @@ function Cell({ habit, day, today, onPick, size = 'sm' }: { habit: Habit; day: D
   )
 }
 
-export function Legend() {
+export function Legend({ showNone = false }: { showNone?: boolean }) {
   const items: [HabitStatus, string][] = [
     ['green', 'done'],
     ['amber', 'partly'],
     ['red', 'missed'],
     ['pending', 'not yet'],
+    ...(showNone ? ([['none', 'not scheduled']] as [HabitStatus, string][]) : []),
   ]
   return (
     <ul className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">

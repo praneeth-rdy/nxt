@@ -36,6 +36,7 @@ export const copy = {
   habitDeletedToast: 'habit removed.',
   habitDismissedToast: (name: string) => `${name}: let go for today.`,
   habitResetToast: 'history cleared. fresh start from today.',
+  habitsNoneToday: 'nothing due today. the rest is coming up below.',
   habitAllDone: 'all habits done today. W.',
 
   streakLine: (n: number) => (n === 0 ? 'start a streak today.' : n === 1 ? '1 day. it starts here.' : `${n} days straight.`),

@@ -46,7 +46,15 @@ export interface HabitRule {
   offDays: number[]
   /** Minimum count on an exception day (0 = a rest day, always fine). Never above `target`. */
   offMin: number
+  /** How often: unset = daily. Weekly and monthly are once on each scheduled day (target 1, no exceptions). */
+  freq?: 'weekly' | 'monthly'
+  /** Weekly: the weekdays it's on, 0 = Sunday … 6 = Saturday (at least one). */
+  weekDays?: number[]
+  /** Monthly: day of the month, 1–31. Months without it use their last day. */
+  monthDay?: number
 }
+
+export type HabitFreq = 'daily' | 'weekly' | 'monthly'
 
 /** Part of the day a habit belongs to. Only orders the checklist; never changes a day's colour. */
 export type HabitSlot = 'morning' | 'afternoon' | 'evening'
